@@ -90,3 +90,5 @@
  @page{size:A4;margin:0}
  .document-page{width:210mm;min-height:297mm;margin:0 auto!important;box-shadow:none!important}
 }
+
+.photo-canvas-shell{position:relative;display:inline-block;max-width:100%;line-height:0}.photo-selection{position:absolute;border:1px dashed #2457ff;background:#2457ff18;box-sizing:border-box;pointer-events:none}
