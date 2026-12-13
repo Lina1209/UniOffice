@@ -204,7 +204,8 @@ export default function PhotoTool() {
     }
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
+    const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
