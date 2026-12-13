@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 
 type Point = { x: number; y: number };
@@ -21,7 +22,7 @@ export default function VectorTool() {
   const nodeDrag = useRef<{ id: number; index: number } | null>(null);
   const drawing = useRef<number | null>(null);
 
-  function pointFromEvent(event: React.PointerEvent<SVGSVGElement>): Point {
+  function pointFromEvent(event: ReactPointerEvent<SVGSVGElement>): Point {
     const rect = svg.current!.getBoundingClientRect();
     return { x: (event.clientX - rect.left) * WIDTH / rect.width, y: (event.clientY - rect.top) * HEIGHT / rect.height };
   }
