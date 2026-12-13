@@ -107,6 +107,46 @@ export default function VectorTool() {
     setShapes(items => [...items, shape]);
     setSelected(id);
   }
+  function importSvg(file: File) {
+    if (file.size > 20 * 1024 * 1024) { window.alert("SVG-файл превышает 20 МБ."); return; }
+    const reader = new FileReader();
+    reader.onerror = () => window.alert("Не удалось прочитать SVG.");
+    reader.onload = () => {
+      try {
+        const xml = new DOMParser().parseFromString(String(reader.result || ""), "image/svg+xml");
+        if (xml.querySelector("parsererror") || xml.documentElement.localName !== "svg") throw new Error("Некорректный SVG-файл.");
+        const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon"));
+        if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые фигуры.");
+        const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
+          const n = (key: string, fallback = 0) => {
+            const value = Number(node.getAttribute(key));
+            return Number.isFinite(value) ? value : fallback;
+          };
+          const colorValue = node.getAttribute("fill") || node.getAttribute("stroke") || "#5266dc";
+          const color = /^#[0-9a-f]{3,8}$/i.test(colorValue) ? colorValue : "#5266dc";
+          const id = Date.now() + index;
+          switch (node.localName) {
+            case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color};
+            case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color}; }
+            case "ellipse": { const rx=n("rx",1), ry=n("ry",1); return {id,kind:"ellipse",x:n("cx")-rx,y:n("cy")-ry,w:rx*2,h:ry*2,color}; }
+            case "line": return {id,kind:"line",x:n("x1"),y:n("y1"),w:n("x2")-n("x1"),h:n("y2")-n("y1"),color};
+            case "text": return {id,kind:"text",x:n("x"),y:n("y")-24,w:300,h:40,color,text:(node.textContent || "").slice(0,2000)};
+            case "polyline": case "polygon": {
+              const raw=(node.getAttribute("points") || "").trim().split(/[\\s,]+/).map(Number);
+              const points: Point[]=[];
+              for(let i=0;i+1<raw.length;i+=2) if(Number.isFinite(raw[i]) && Number.isFinite(raw[i+1])) points.push({x:raw[i],y:raw[i+1]});
+              return {id,kind:"freehand",x:0,y:0,w:0,h:0,color,points};
+            }
+            default: return {id,kind:"rect",x:0,y:0,w:1,h:1,color};
+          }
+        });
+        setShapes(current => [...current, ...imported]); setSelected(imported[0]?.id ?? null);
+        setSaveStatus("SVG импортирован: " + imported.length + " объектов");
+      } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось импортировать SVG."); }
+    };
+    reader.readAsText(file);
+  }
+
   function exportSvg() {
     if (!svg.current) return;
     const copy = svg.current.cloneNode(true) as SVGSVGElement;
@@ -207,10 +247,10 @@ export default function VectorTool() {
       <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
       <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
-      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />
+      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
       <span className="tool-hint">{saveStatus}</span>
       <button className="tool-btn primary" onClick={add} disabled={tool === "freehand"}>Добавить объект</button>
-      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
+      <button className="tool-btn" onClick={() => document.getElementById("univector-svg-import")?.click()}>Импорт SVG</button>\n      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
       <button className="tool-btn" onClick={exportPng} disabled={!shapes.length}>Экспорт PNG</button>
       <button className="tool-btn" onClick={() => { setShapes([]); setSelected(null); }}>Очистить</button>
     </div>
