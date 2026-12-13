@@ -35,7 +35,8 @@ export default function PhotoTool() {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
-  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);\n  const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
+  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
+  const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -206,7 +207,14 @@ export default function PhotoTool() {
       setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, x: Math.max(0, Math.round(start.layerX + point.x - start.x)), y: Math.max(0, Math.round(start.layerY + point.y - start.y)) } : layer));
       return;
     }
-    if (id === "resize" && resizeStart.current) {\n      const start = resizeStart.current;\n      const delta = point.x - start.x;\n      if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width + delta)) } : layer));\n      else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize + delta / 3))) } : layer));\n      return;\n    }\n    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
+    if (id === "resize" && resizeStart.current) {
+      const start = resizeStart.current;
+      const delta = point.x - start.x;
+      if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width + delta)) } : layer));
+      else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize + delta / 3))) } : layer));
+      return;
+    }
+    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
     setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
   }
   function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
@@ -306,7 +314,8 @@ export default function PhotoTool() {
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
-      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>\n      <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
+      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
+      <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
