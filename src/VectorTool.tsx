@@ -8,7 +8,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; text?: string; points?: Point[];
+  color: string; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -228,6 +228,14 @@ export default function VectorTool() {
       return next;
     });
   }
+  function alignSelected(mode: "left" | "center" | "right" | "top" | "middle" | "bottom") {
+    const shape = shapes.find(item => item.id === selected);
+    if (!shape) return;
+    const x = mode === "left" ? 0 : mode === "center" ? (WIDTH - shape.w) / 2 : mode === "right" ? WIDTH - shape.w : shape.x;
+    const y = mode === "top" ? 0 : mode === "middle" ? (HEIGHT - shape.h) / 2 : mode === "bottom" ? HEIGHT - shape.h : shape.y;
+    const dx = x - shape.x, dy = y - shape.y;
+    updateSelected({ x, y, points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) });
+  }
   function editSelectedText() {
     const shape = shapes.find(item => item.id === selected);
     if (!shape || shape.kind !== "text") return;
@@ -260,7 +268,7 @@ export default function VectorTool() {
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const common = { fill: shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand" ? "none" : shape.color,
-            stroke: shape.color, strokeWidth: 3, opacity: .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+            stroke: shape.color, strokeWidth: shape.strokeWidth ?? 3, opacity: shape.opacity ?? .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
           return <g key={shape.id} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation(); setSelected(shape.id);
@@ -291,6 +299,14 @@ export default function VectorTool() {
       <button className="tool-btn danger" onClick={() => { setShapes(items => items.filter(shape => shape.id !== selected)); setSelected(null); }}>Удалить выбранный объект</button>
       <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
       <button className="tool-btn" onClick={duplicateSelected}>Дублировать</button>
+      <button className="tool-btn" onClick={() => alignSelected("left")}>По левому краю</button>
+      <button className="tool-btn" onClick={() => alignSelected("center")}>По центру X</button>
+      <button className="tool-btn" onClick={() => alignSelected("right")}>По правому краю</button>
+      <button className="tool-btn" onClick={() => alignSelected("top")}>По верху</button>
+      <button className="tool-btn" onClick={() => alignSelected("middle")}>По центру Y</button>
+      <button className="tool-btn" onClick={() => alignSelected("bottom")}>По низу</button>
+      <label className="tool-hint">Непрозрачность <input className="tool-input" type="number" min="0" max="100" value={Math.round((shapes.find(shape => shape.id === selected)?.opacity ?? .95)*100)} onChange={e => updateSelected({opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100})}/></label>
+      <label className="tool-hint">Толщина линии <input className="tool-input" type="number" min="1" max="100" value={shapes.find(shape => shape.id === selected)?.strokeWidth ?? 3} onChange={e => updateSelected({strokeWidth:Math.max(1,Math.min(100,Number(e.target.value)))})}/></label>
       <button className="tool-btn" onClick={() => moveLayer(1)}>На передний слой</button>
       <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
