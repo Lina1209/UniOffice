@@ -98,7 +98,11 @@ export default function PhotoTool() {
       const swap = Math.abs(rotate) % 180 === 90;
       canvasEl.width = swap ? baseImage.height : baseImage.width;
       canvasEl.height = swap ? baseImage.width : baseImage.height;
-      const ctx = canvasEl.getContext("2d");
+      const finalCtx = canvasEl.getContext("2d");
+      if (!finalCtx) return;
+      const composite = document.createElement("canvas");
+      composite.width = canvasEl.width; composite.height = canvasEl.height;
+      const ctx = composite.getContext("2d");
       if (!ctx) return;
       ctx.save();
       ctx.translate(canvasEl.width / 2, canvasEl.height / 2);
@@ -128,25 +132,22 @@ export default function PhotoTool() {
         }
         ctx.restore();
       }
-      for (const stroke of strokes) {
-        if (!stroke.points.length) continue;
-        ctx.save();
-        if (selection) { ctx.beginPath(); ctx.rect(selection.x, selection.y, selection.width, selection.height); ctx.clip(); }
-        ctx.globalCompositeOperation = stroke.mode === "eraser" ? "destination-out" : "source-over";
-        ctx.strokeStyle = stroke.color;
-        ctx.fillStyle = stroke.color;
-        ctx.lineWidth = stroke.size;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        if (stroke.points.length === 1) {
-          ctx.beginPath(); ctx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); ctx.fill();
-        } else {
-          ctx.beginPath(); ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-          for (const point of stroke.points.slice(1)) ctx.lineTo(point.x, point.y);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
+      const drawStroke = (target: CanvasRenderingContext2D, stroke: Stroke, erase: boolean) => {
+        if (!stroke.points.length) return;
+        target.save();
+        if (selection) { target.beginPath(); target.rect(selection.x, selection.y, selection.width, selection.height); target.clip(); }
+        target.globalCompositeOperation = erase ? "destination-out" : "source-over";
+        target.strokeStyle = stroke.color; target.fillStyle = stroke.color; target.lineWidth = stroke.size;
+        target.lineCap = "round"; target.lineJoin = "round";
+        if (stroke.points.length === 1) { target.beginPath(); target.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); target.fill(); }
+        else { target.beginPath(); target.moveTo(stroke.points[0].x, stroke.points[0].y); for (const point of stroke.points.slice(1)) target.lineTo(point.x, point.y); target.stroke(); }
+        target.restore();
+      };
+      // Erasing is stored as a reversible alpha mask; source layers remain unchanged.
+      for (const stroke of strokes) if (stroke.mode === "eraser") drawStroke(ctx, stroke, true);
+      finalCtx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      finalCtx.drawImage(composite, 0, 0);
+      for (const stroke of strokes) if (stroke.mode === "brush") drawStroke(finalCtx, stroke, false);
     }
     void render();
     return () => { cancelled = true; };
