@@ -23,6 +23,7 @@ export default function VectorTool() {
   const [tool, setTool] = useState<Shape["kind"]>("rect");
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedNode, setSelectedNode] = useState<{ id: number; index: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number } | null>(null);
@@ -224,6 +225,30 @@ export default function VectorTool() {
     setShapes(items => items.map(shape => shape.id === id
       ? { ...shape, points: shape.points?.map((p, i) => i === index ? point : p) } : shape));
   }
+  function addPathNode() {
+    if (selected === null) return;
+    const shape = shapes.find(item => item.id === selected);
+    if (!shape || shape.kind !== "freehand" || (shape.points?.length || 0) < 2) return;
+    const pts = shape.points!;
+    let bestIndex = 0, bestDistance = -1;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const distance = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+    }
+    const a = pts[bestIndex], b = pts[bestIndex + 1];
+    const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const index = bestIndex + 1;
+    updateSelected({ points: [...pts.slice(0, index), midpoint, ...pts.slice(index)] });
+    setSelectedNode({ id: shape.id, index });
+  }
+  function deletePathNode() {
+    if (!selectedNode || selectedNode.id !== selected) return;
+    const shape = shapes.find(item => item.id === selected);
+    if (!shape || shape.kind !== "freehand" || (shape.points?.length || 0) <= 2) return;
+    updateSelected({ points: shape.points!.filter((_, index) => index !== selectedNode.index) });
+    setSelectedNode(null);
+  }
+
   function pathData(shape: Shape) {
     const pts = shape.points || [];
     if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}`;
@@ -375,10 +400,10 @@ export default function VectorTool() {
               : <path d={pathData(shape)} fill="none" stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"} />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
               {shape.kind !== "curve" && shape.kind !== "freehand" && <rect x={shape.x-5} y={shape.y-5} width={shape.w+10} height={shape.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4" />}
-              {shape.kind === "curve" && shape.points?.map((p, index) => <g key={index}>
-                {(index === 1 || index === 2) && <line className="vector-handle" x1={shape.points![index === 1 ? 0 : 3].x} y1={shape.points![index === 1 ? 0 : 3].y} x2={p.x} y2={p.y} stroke="#9aa3b3" strokeDasharray="4 3" />}
-                <circle className="vector-node" cx={p.x} cy={p.y} r={index === 0 || index === 3 ? 7 : 6} fill={index === 0 || index === 3 ? "#5266dc" : "#fff"} stroke="#263044" strokeWidth="2"
-                  style={{cursor:"grab"}} onPointerDown={event => { event.stopPropagation(); setSelected(shape.id); nodeDrag.current = {id:shape.id,index}; svg.current?.setPointerCapture(event.pointerId); }} />
+              {(shape.kind === "curve" || shape.kind === "freehand") && shape.points?.map((p, index) => <g key={index}>
+                {shape.kind === "curve" && (index === 1 || index === 2) && <line className="vector-handle" x1={shape.points![index === 1 ? 0 : 3].x} y1={shape.points![index === 1 ? 0 : 3].y} x2={p.x} y2={p.y} stroke="#9aa3b3" strokeDasharray="4 3" />}
+                <circle className="vector-node" cx={p.x} cy={p.y} r={selectedNode?.id === shape.id && selectedNode.index === index ? 9 : (shape.kind === "curve" && (index === 0 || index === 3) ? 7 : 5)} fill={selectedNode?.id === shape.id && selectedNode.index === index ? "#f59e0b" : (shape.kind === "curve" && (index === 0 || index === 3) ? "#5266dc" : "#fff")} stroke="#263044" strokeWidth="2"
+                  style={{cursor:"grab"}} onPointerDown={event => { event.stopPropagation(); setSelected(shape.id); setSelectedNode({id:shape.id,index}); nodeDrag.current = {id:shape.id,index}; svg.current?.setPointerCapture(event.pointerId); }} />
               </g>)}
             </g>}
           </g>;
@@ -409,6 +434,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
       {shapes.find(shape => shape.id === selected)?.kind === "curve" && <button className="tool-btn" onClick={() => updateSelected({points:[...(shapes.find(shape => shape.id === selected)?.points || [])].reverse()})}>Развернуть кривую</button>}
+      {shapes.find(shape => shape.id === selected)?.kind === "freehand" && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= 2}>Удалить выбранный узел</button></>}
       <button className="tool-btn" onClick={() => { setSelected(null); setSelectedIds([]); }}>Снять выделение</button>
       <label className="tool-hint">X <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.x ?? 0)} onChange={e => updateSelected({x:Number(e.target.value)})}/></label>
       <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
