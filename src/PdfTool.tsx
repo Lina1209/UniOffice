@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
+import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import "./tools.css";
 
 (pdfjs as any).GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -20,9 +21,71 @@ export default function PdfTool() {
   const [searching, setSearching] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [notes, setNotes] = useState<PdfNote[]>([]);
+  const [storageReady, setStorageReady] = useState(false);
+  const [saveStatus, setSaveStatus] = useState("");
+  const projectInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const searchRequest = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = await loadLocalProject<any>("unipdf:current");
+        if (cancelled) return;
+        if (saved?.format === "unipdf-project-v1" && saved.bytes instanceof Uint8Array && Array.isArray(saved.notes) && Number.isInteger(saved.page) && saved.page > 0) {
+          const doc = await (pdfjs as any).getDocument({ data: saved.bytes.slice() }).promise;
+          if (cancelled) return;
+          setBytes(saved.bytes); setFileName(typeof saved.fileName === "string" ? saved.fileName : "document.pdf");
+          setPages(doc.numPages); setPage(Math.min(saved.page, doc.numPages));
+          setNotes(saved.notes.filter((n: any) => n && typeof n.id === "string" && Number.isInteger(n.page) && n.page > 0 && n.page <= doc.numPages && typeof n.text === "string" && typeof n.createdAt === "string"));
+          setNote("Восстановлен последний PDF-проект."); setSaveStatus("Проект восстановлен");
+        }
+      } catch { setSaveStatus("Автовосстановление недоступно"); }
+      finally { if (!cancelled) setStorageReady(true); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady || !bytes) return;
+    setSaveStatus("Сохранение…");
+    const timer = window.setTimeout(() => {
+      saveLocalProject("unipdf:current", { format: "unipdf-project-v1", bytes, fileName, page, notes, updatedAt: new Date().toISOString() })
+        .then(() => setSaveStatus("Автосохранено")).catch(() => setSaveStatus("Не удалось автосохранить проект"));
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [storageReady, bytes, fileName, page, notes]);
+
+  function saveProjectFile() {
+    if (!bytes) return;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const project = { format: "unipdf-project-v1", fileName, page, notes, pdfBase64: btoa(binary) };
+    const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url;
+    a.download = fileName.replace(/\.pdf$/i, "") + ".unipdf.json"; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function openProjectFile(file: File) {
+    if (file.size > 150 * 1024 * 1024) { setNote("Файл проекта превышает 150 МБ."); return; }
+    try {
+      const project = JSON.parse(await file.text());
+      if (project?.format !== "unipdf-project-v1" || typeof project.pdfBase64 !== "string" || !Array.isArray(project.notes)) throw new Error("Неподдерживаемый формат проекта UniPDF.");
+      const binary = atob(project.pdfBase64);
+      const restored = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) restored[i] = binary.charCodeAt(i);
+      const doc = await (pdfjs as any).getDocument({ data: restored.slice() }).promise;
+      const validNotes = project.notes.filter((n: any) => n && typeof n.id === "string" && Number.isInteger(n.page) && n.page > 0 && n.page <= doc.numPages && typeof n.text === "string" && typeof n.createdAt === "string");
+      setBytes(restored); setFileName(typeof project.fileName === "string" ? project.fileName : "document.pdf");
+      setPages(doc.numPages); setPage(Math.max(1, Math.min(Number.isInteger(project.page) ? project.page : 1, doc.numPages)));
+      setNotes(validNotes); setMatches([]); setQuery(""); setMatchIndex(0); setNote("Проект UniPDF открыт.");
+    } catch (error) { setNote(error instanceof Error ? error.message : "Не удалось открыть проект."); }
+  }
+
 
   async function load(f: File) {
     setBusy(true);
@@ -133,9 +196,15 @@ export default function PdfTool() {
     <div className="toolbar-line">
       <button className="tool-btn primary" onClick={() => input.current?.click()}>Открыть PDF</button>
       <input ref={input} hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && load(e.target.files[0])} />
-      <span className="tool-hint">{note}</span>
+      <span className="tool-hint">{note} {saveStatus}</span>
+      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) void openProjectFile(file); e.currentTarget.value=""; }} />
     </div>
     {bytes ? <>
+      <div className="toolbar-line">
+        <button className="tool-btn" onClick={saveProjectFile}>Сохранить проект UniPDF</button>
+        <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
+        <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
+      </div>
       <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
         <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
