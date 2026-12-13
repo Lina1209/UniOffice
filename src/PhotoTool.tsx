@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import "./tools.css";
 
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser" };
+
 type Layer = {
   id: string;
   name: string;
@@ -27,6 +29,11 @@ export default function PhotoTool() {
   const [saturate, setSaturate] = useState(100);
   const [gray, setGray] = useState(0);
   const [rotate, setRotate] = useState(0);
+  const [tool, setTool] = useState<"brush" | "eraser">("brush");
+  const [brushColor, setBrushColor] = useState("#e53935");
+  const [brushSize, setBrushSize] = useState(8);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const activeStroke = useRef<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const selected = layers.find(layer => layer.id === selectedId);
@@ -119,10 +126,28 @@ export default function PhotoTool() {
         }
         ctx.restore();
       }
+      for (const stroke of strokes) {
+        if (!stroke.points.length) continue;
+        ctx.save();
+        ctx.globalCompositeOperation = stroke.mode === "eraser" ? "destination-out" : "source-over";
+        ctx.strokeStyle = stroke.color;
+        ctx.fillStyle = stroke.color;
+        ctx.lineWidth = stroke.size;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        if (stroke.points.length === 1) {
+          ctx.beginPath(); ctx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+          for (const point of stroke.points.slice(1)) ctx.lineTo(point.x, point.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     void render();
     return () => { cancelled = true; };
-  }, [layers, base?.id, brightness, contrast, saturate, gray, rotate]);
+  }, [layers, base?.id, brightness, contrast, saturate, gray, rotate, strokes]);
 
   function updateSelected(patch: Partial<Layer>) {
     setLayers(current => current.map(layer => layer.id === selectedId ? { ...layer, ...patch } : layer));
@@ -138,6 +163,22 @@ export default function PhotoTool() {
       return next;
     });
   }
+
+  function canvasPoint(event: React.PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * (event.currentTarget.width / rect.width), y: (event.clientY - rect.top) * (event.currentTarget.height / rect.height) };
+  }
+  function startDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!base) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const id = makeId(); activeStroke.current = id; const point = canvasPoint(event);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool }]);
+  }
+  function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
+    const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
+    setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
+  }
+  function stopDrawing() { activeStroke.current = null; }
 
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
@@ -160,13 +201,15 @@ export default function PhotoTool() {
         const file = event.target.files?.[0]; if (file) readImage(file, false); event.currentTarget.value = "";
       }} /></label>
       <button className="tool-btn" disabled={!base} onClick={addText}>＋ Текстовый слой</button>
+      <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
+      <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("eraser")}>Ластик</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><canvas ref={canvas} /></div>
+      <div className="photo-preview"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: "crosshair", touchAction: "none" }} /></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
@@ -195,6 +238,13 @@ export default function PhotoTool() {
           </>}
         </section>}
         <section className="photo-adjust">
+          <h4>Кисть и ластик</h4>
+          <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
+          <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
+          <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => current.slice(0, -1))}>Отменить последний штрих</button>
+          <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes([])}>Очистить рисунок</button>
+        </section>
+        <section className="photo-adjust">
           <h4>Коррекция основного фото</h4>
           {[[ "Яркость", brightness, setBrightness ], [ "Контраст", contrast, setContrast ], [ "Насыщенность", saturate, setSaturate ], [ "Чёрно-белое", gray, setGray ]].map(([label, value, setter]: any) =>
             <label key={label}>{label}<b>{value}%</b><input type="range" min="0" max="200" value={value} onChange={event => setter(Number(event.target.value))} /></label>
@@ -202,6 +252,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Маски, кисти и ретушь будут добавлены отдельным этапом.</p>
+    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть и ластик применяются к итоговой композиции; сложные маски и ретушь будут отдельным этапом.</p>
   </div>;
 }
