@@ -335,17 +335,15 @@ export default function VectorTool() {
               setSelected(shape.id);
               setSelectedIds([shape.id]);
             }
-            if (shape.kind !== "curve" && shape.kind !== "freehand") {
-              const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
-              drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y };
-            }
+            const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
+            drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y };
           }} style={{ cursor: "move" }}>
             {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
               : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
               : shape.kind === "line" ? <line x1={shape.x} y1={shape.y} x2={shape.x + shape.w} y2={shape.y + shape.h} {...common} />
               : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.color}>{shape.text}</text>
               : <path d={pathData(shape)} fill="none" stroke={shape.color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
-            {selected === shape.id && <g className="vector-selection">
+            {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
               {shape.kind !== "curve" && shape.kind !== "freehand" && <rect x={shape.x-5} y={shape.y-5} width={shape.w+10} height={shape.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4" />}
               {shape.kind === "curve" && shape.points?.map((p, index) => <g key={index}>
                 {(index === 1 || index === 2) && <line className="vector-handle" x1={shape.points![index === 1 ? 0 : 3].x} y1={shape.points![index === 1 ? 0 : 3].y} x2={p.x} y2={p.y} stroke="#9aa3b3" strokeDasharray="4 3" />}
@@ -373,6 +371,8 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => moveLayer(1)}>На передний слой</button>
       <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
+      {shapes.find(shape => shape.id === selected)?.kind === "curve" && <button className="tool-btn" onClick={() => updateSelected({points:[...(shapes.find(shape => shape.id === selected)?.points || [])].reverse()})}>Развернуть кривую</button>}
+      <button className="tool-btn" onClick={() => { setSelected(null); setSelectedIds([]); }}>Снять выделение</button>
       <label className="tool-hint">X <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.x ?? 0)} onChange={e => updateSelected({x:Number(e.target.value)})}/></label>
       <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
       <label className="tool-hint">Ширина <input className="tool-input" type="number" min="1" value={Math.round(shapes.find(shape => shape.id === selected)?.w ?? 1)} onChange={e => updateSelected({w:Math.max(1,Number(e.target.value))})}/></label>
