@@ -29,11 +29,13 @@ export default function PhotoTool() {
   const [saturate, setSaturate] = useState(100);
   const [gray, setGray] = useState(0);
   const [rotate, setRotate] = useState(0);
-  const [tool, setTool] = useState<"brush" | "eraser">("brush");
+  const [tool, setTool] = useState<"brush" | "eraser" | "select">("brush");
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
+  const selectionStart = useRef<{ x: number; y: number } | null>(null);
+  const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const selected = layers.find(layer => layer.id === selectedId);
@@ -129,6 +131,7 @@ export default function PhotoTool() {
       for (const stroke of strokes) {
         if (!stroke.points.length) continue;
         ctx.save();
+        if (selection) { ctx.beginPath(); ctx.rect(selection.x, selection.y, selection.width, selection.height); ctx.clip(); }
         ctx.globalCompositeOperation = stroke.mode === "eraser" ? "destination-out" : "source-over";
         ctx.strokeStyle = stroke.color;
         ctx.fillStyle = stroke.color;
@@ -147,7 +150,7 @@ export default function PhotoTool() {
     }
     void render();
     return () => { cancelled = true; };
-  }, [layers, base?.id, brightness, contrast, saturate, gray, rotate, strokes]);
+  }, [layers, base?.id, brightness, contrast, saturate, gray, rotate, strokes, selection]);
 
   function updateSelected(patch: Partial<Layer>) {
     setLayers(current => current.map(layer => layer.id === selectedId ? { ...layer, ...patch } : layer));
@@ -171,14 +174,17 @@ export default function PhotoTool() {
   function startDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!base) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const id = makeId(); activeStroke.current = id; const point = canvasPoint(event);
+    const point = canvasPoint(event);
+    if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
+    const id = makeId(); activeStroke.current = id;
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
+    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
     setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
   }
-  function stopDrawing() { activeStroke.current = null; }
+  function stopDrawing() { activeStroke.current = null; selectionStart.current = null; }
 
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
@@ -203,13 +209,15 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={addText}>＋ Текстовый слой</button>
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("eraser")}>Ластик</button>
+      <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
+      <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: "crosshair", touchAction: "none" }} /></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: "crosshair", touchAction: "none" }} />{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
@@ -252,6 +260,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть и ластик применяются к итоговой композиции; сложные маски и ретушь будут отдельным этапом.</p>
+    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть и ластик применяются к итоговой композиции. Выделение ограничивает новые штрихи выбранным прямоугольником; сложные маски и ретушь будут отдельным этапом.</p>
   </div>;
 }
