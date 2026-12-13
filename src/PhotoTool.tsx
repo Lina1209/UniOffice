@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number } };
@@ -41,9 +42,58 @@ export default function PhotoTool() {
   const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [storageReady, setStorageReady] = useState(false);
+  const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
 
   const selected = layers.find(layer => layer.id === selectedId);
   const base = layers.find(layer => layer.type === "image");
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = await loadLocalProject<any>("uniphoto:current");
+        if (cancelled) return;
+        if (saved?.format === "uniphoto-project-v1" && Array.isArray(saved.layers) && Array.isArray(saved.strokes) &&
+            saved.layers.length > 0 && saved.layers.every((layer: any) => layer && typeof layer.id === "string" &&
+              (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
+              Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
+              (layer.type !== "image" || typeof layer.src === "string"))) {
+          const validIds = new Set(saved.layers.map((layer: any) => layer.id));
+          const safeStrokes = saved.strokes.filter((stroke: any) => stroke && typeof stroke.id === "string" &&
+            (stroke.mode === "brush" || stroke.mode === "eraser") && Array.isArray(stroke.points) &&
+            stroke.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) &&
+            Number.isFinite(stroke.size) && (!stroke.layerId || validIds.has(stroke.layerId)));
+          setLayers(saved.layers);
+          setSelectedId(saved.layers[0].id);
+          setStrokes(safeStrokes);
+          setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
+          const a = saved.adjustments || {};
+          setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
+          setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
+          setSaturate(Number.isFinite(a.saturate) ? a.saturate : 100);
+          setGray(Number.isFinite(a.gray) ? a.gray : 0);
+          setRotate(Number.isFinite(a.rotate) ? a.rotate : 0);
+          setSaveStatus("Последний проект восстановлен");
+        } else setSaveStatus("Новый проект");
+      } catch { setSaveStatus("Автовосстановление недоступно"); }
+      finally { if (!cancelled) setStorageReady(true); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady || !layers.length) return;
+    setSaveStatus("Сохранение…");
+    const timer = window.setTimeout(() => {
+      saveLocalProject("uniphoto:current", {
+        format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes,
+        adjustments: { brightness, contrast, saturate, gray, rotate }, selection
+      }).then(() => setSaveStatus("Автосохранено"))
+        .catch(() => setSaveStatus("Не удалось автосохранить проект"));
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [storageReady, layers, strokes, brightness, contrast, saturate, gray, rotate, selection]);
+
 
   function readImage(file: File, isBase: boolean) {
     const reader = new FileReader();
@@ -351,6 +401,7 @@ export default function PhotoTool() {
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
       <button className="tool-btn" disabled={!base} onClick={saveProject}>Сохранить проект</button>
+      <span className="tool-hint" role="status">{saveStatus}</span>
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
       }} /></label>
@@ -402,6 +453,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Сохраняйте работу кнопкой «Сохранить проект» в файл JSON и открывайте её позже через «Открыть проект». Проект включает изображения, слои, текст, коррекцию, кисть, выделение, положение и размер объектов, маски. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
+    <p className="tool-hint">Работа автоматически сохраняется в браузере; для переноса на другое устройство сохраняйте проект в файл JSON и открывайте его позже через «Открыть проект». Проект включает изображения, слои, текст, коррекцию, кисть, выделение, положение и размер объектов, маски. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
   </div>;
 }
