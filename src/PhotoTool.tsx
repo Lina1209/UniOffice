@@ -10,6 +10,7 @@ type Layer = {
   x: number;
   y: number;
   width: number;
+  height?: number;
   fontSize?: number;
   color?: string;
   opacity: number;
@@ -45,6 +46,7 @@ export default function PhotoTool() {
           x: isBase ? 0 : Math.round((base?.width || image.width) * 0.1),
           y: isBase ? 0 : Math.round((base?.width || image.width) * 0.1),
           width: isBase ? image.width : Math.round((base?.width || image.width) * 0.45),
+          height: image.height,
           opacity: 1,
           visible: true
         };
@@ -52,7 +54,7 @@ export default function PhotoTool() {
           layer.x = 0;
           layer.y = 0;
           layer.width = image.width;
-          setLayers(current => [layer, ...current]);
+          setLayers([layer]);
         } else {
           setLayers(current => [...current, layer]);
         }
@@ -130,7 +132,7 @@ export default function PhotoTool() {
     setLayers(current => {
       const index = current.findIndex(layer => layer.id === selectedId);
       const target = index + direction;
-      if (index < 0 || target < 0 || target >= current.length) return current;
+      if (index < 1 || target < 1 || target >= current.length) return current;
       const next = [...current];
       [next[index], next[target]] = [next[target], next[index]];
       return next;
@@ -184,7 +186,7 @@ export default function PhotoTool() {
           <h4>Параметры слоя</h4>
           <label>Прозрачность <b>{Math.round(selected.opacity * 100)}%</b><input type="range" min="0" max="100" value={Math.round(selected.opacity * 100)} onChange={event => updateSelected({ opacity: Number(event.target.value) / 100 })} /></label>
           <label>Положение X <b>{selected.x}px</b><input type="range" min="0" max={Math.max(0, (base.width || 1) - 1)} value={Math.min(selected.x, (base.width || 1) - 1)} onChange={event => updateSelected({ x: Number(event.target.value) })} /></label>
-          <label>Положение Y <b>{selected.y}px</b><input type="range" min="0" max={Math.max(0, (base.width || 1) - 1)} value={Math.min(selected.y, (base.width || 1) - 1)} onChange={event => updateSelected({ y: Number(event.target.value) })} /></label>
+          <label>Положение Y <b>{selected.y}px</b><input type="range" min="0" max={Math.max(0, (base.height || 1) - 1)} value={Math.min(selected.y, (base.height || 1) - 1)} onChange={event => updateSelected({ y: Number(event.target.value) })} /></label>
           {selected.type === "image" && selected.id !== base.id && <label>Ширина <b>{selected.width}px</b><input type="range" min="20" max={base.width * 2} value={selected.width} onChange={event => updateSelected({ width: Number(event.target.value) })} /></label>}
           {selected.type === "text" && <>
             <label>Размер текста <b>{selected.fontSize}px</b><input type="range" min="12" max="160" value={selected.fontSize || 42} onChange={event => updateSelected({ fontSize: Number(event.target.value) })} /></label>
