@@ -13,6 +13,7 @@ type Layer = {
   y: number;
   width: number;
   height?: number;
+  sourceWidth?: number;
   fontSize?: number;
   color?: string;
   opacity: number;
@@ -29,7 +30,7 @@ export default function PhotoTool() {
   const [saturate, setSaturate] = useState(100);
   const [gray, setGray] = useState(0);
   const [rotate, setRotate] = useState(0);
-  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "move" | "resize">("brush");
+  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "move" | "resize" | "object">("brush");
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -58,6 +59,7 @@ export default function PhotoTool() {
           y: isBase ? 0 : Math.round((base?.width || image.width) * 0.1),
           width: isBase ? image.width : Math.round((base?.width || image.width) * 0.45),
           height: image.height,
+          sourceWidth: image.width,
           opacity: 1,
           visible: true
         };
@@ -190,6 +192,15 @@ export default function PhotoTool() {
     if (!base) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = canvasPoint(event);
+    if (tool === "object") {
+      const hit = [...layers].reverse().find(layer => {
+        if (!layer.visible || layer.id === base.id) return false;
+        const h = layer.type === "text" ? (layer.fontSize || 42) * 1.6 : (layer.height || layer.width) * layer.width / (layer.sourceWidth || layer.width);
+        return point.x >= layer.x && point.x <= layer.x + layer.width && point.y >= layer.y && point.y <= layer.y + h;
+      });
+      if (hit) setSelectedId(hit.id);
+      return;
+    }
     if (tool === "move") {
       if (!selected || selected.id === base.id) return;
       moveStart.current = { x: point.x, y: point.y, layerX: selected.x, layerY: selected.y, layerId: selected.id };
@@ -321,6 +332,7 @@ export default function PhotoTool() {
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
+      <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
@@ -334,7 +346,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : "crosshair", touchAction: "none" }} />{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%" }} />}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
@@ -363,7 +375,7 @@ export default function PhotoTool() {
           </>}
         </section>}
         <section className="photo-adjust">
-          <h4>Кисть и маска слоя</h4><p className="tool-hint">Выберите слой и включите «Перемещение слоя», чтобы перетаскивать его прямо на холсте. Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
+          <h4>Кисть и маска слоя</h4><p className="tool-hint">Включите «Выбор объекта» и нажмите на слой на холсте, чтобы выбрать его. Затем используйте «Перемещение слоя» или «Изменить размер». Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
           <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => current.slice(0, -1))}>Отменить последний штрих</button>
