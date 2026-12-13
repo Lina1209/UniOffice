@@ -8,7 +8,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number;
+  color: string; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
