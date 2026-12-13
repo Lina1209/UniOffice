@@ -199,6 +199,77 @@ export default function PhotoTool() {
   }
   function stopDrawing() { activeStroke.current = null; selectionStart.current = null; }
 
+  function saveProject() {
+    const project = {
+      format: "uniphoto-project-v1",
+      savedAt: new Date().toISOString(),
+      layers, strokes,
+      adjustments: { brightness, contrast, saturate, gray, rotate },
+      selection
+    };
+    const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "uniphoto-project.json";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function loadProject(file: File) {
+    if (file.size > 100 * 1024 * 1024) {
+      window.alert("Файл проекта слишком большой. Максимальный размер — 100 МБ.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => window.alert("Не удалось прочитать файл проекта.");
+    reader.onload = () => {
+      try {
+        const project = JSON.parse(String(reader.result || ""));
+        if (project?.format !== "uniphoto-project-v1" || !Array.isArray(project.layers) || !Array.isArray(project.strokes)) {
+          throw new Error("Неподдерживаемый формат проекта.");
+        }
+        const validLayers = project.layers.every((layer: any) =>
+          layer && typeof layer.id === "string" &&
+          (layer.type === "image" || layer.type === "text") &&
+          typeof layer.name === "string" &&
+          (layer.type !== "image" || typeof layer.src === "string") &&
+          Number.isFinite(layer.x) && Number.isFinite(layer.y) &&
+          Number.isFinite(layer.width) && Number.isFinite(layer.opacity) &&
+          typeof layer.visible === "boolean"
+        );
+        const validStrokes = project.strokes.every((stroke: any) =>
+          stroke && typeof stroke.id === "string" &&
+          (stroke.mode === "brush" || stroke.mode === "eraser") &&
+          Array.isArray(stroke.points) &&
+          stroke.points.every((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)) &&
+          Number.isFinite(stroke.size)
+        );
+        if (!validLayers || !validStrokes || !project.layers.some((layer: any) => layer.type === "image")) {
+          throw new Error("В проекте обнаружены повреждённые данные.");
+        }
+        const ids = new Set(project.layers.map((layer: any) => layer.id));
+        const safeStrokes = project.strokes.filter((stroke: any) => !stroke.layerId || ids.has(stroke.layerId));
+        const nextLayers = project.layers as Layer[];
+        setLayers(nextLayers);
+        setSelectedId(nextLayers.find(layer => layer.type === "image")?.id || nextLayers[0].id);
+        setStrokes(safeStrokes as Stroke[]);
+        setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
+        const a = project.adjustments || {};
+        setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
+        setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
+        setSaturate(Number.isFinite(a.saturate) ? a.saturate : 100);
+        setGray(Number.isFinite(a.gray) ? a.gray : 0);
+        setRotate(Number.isFinite(a.rotate) ? a.rotate : 0);
+        setTool("brush");
+        window.alert("Проект UniPhoto загружен.");
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : "Не удалось открыть проект.");
+      }
+    };
+    reader.readAsText(file);
+  }
+
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
       if (!blob) return;
@@ -226,6 +297,10 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
+      <button className="tool-btn" disabled={!base} onClick={saveProject}>Сохранить проект</button>
+      <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
+        const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
+      }} /></label>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
@@ -273,6 +348,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
+    <p className="tool-hint">Сохраняйте работу кнопкой «Сохранить проект» в файл JSON и открывайте её позже через «Открыть проект». Проект включает изображения, слои, текст, коррекцию, кисть, выделение и маски. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
   </div>;
 }
