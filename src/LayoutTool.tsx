@@ -1,10 +1,72 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import "./tools.css";
-type Block={id:number;text:string;x:number;y:number;page:number};
+
+type Block = { id:number; type:"text"|"image"; text:string; src?:string; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
+const initial:Block[]=[
+ {id:1,type:"text",text:"Заголовок публикации",x:54,y:55,width:480,height:90,page:1,fontSize:28,color:"#202b42",align:"left"},
+ {id:2,type:"text",text:"Добавьте сюда текст вашей книги, журнала или каталога. Создавайте блоки, меняйте оформление и размещайте материалы на странице.",x:54,y:155,width:480,height:180,page:1,fontSize:15,color:"#354158",align:"left"}
+];
+
 export default function LayoutTool(){
- const [blocks,setBlocks]=useState<Block[]>([{id:1,text:"Заголовок публикации",x:60,y:70,page:1},{id:2,text:"Добавьте сюда текст вашей книги, журнала или каталога. Создавайте блоки и перемещайте их по странице.",x:60,y:150,page:1}]);
- const [selected,setSelected]=useState(1),[page,setPage]=useState(1),[pageCount,setPageCount]=useState(1);
- function add(){const id=Date.now();setBlocks(b=>[...b,{id,text:"Новый текстовый блок",x:60,y:220,page}]);setSelected(id)}
+ const [blocks,setBlocks]=useState<Block[]>(initial);
+ const [selected,setSelected]=useState(1);
+ const [page,setPage]=useState(1);
+ const [pageCount,setPageCount]=useState(1);
+ const [columns,setColumns]=useState(1);
+ const [showGrid,setShowGrid]=useState(false);
+ const [dragging,setDragging]=useState<number|null>(null);
+ const pageRef=useRef<HTMLDivElement>(null);
+ const imageInput=useRef<HTMLInputElement>(null);
+
+ const active=blocks.find(b=>b.id===selected);
+ function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
+ function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
+ function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
+ function startDrag(e:React.PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
+ function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(dragging===null||!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
+ function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const colWidth=(595-108-(columns-1)*18)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:54+col*(colWidth+18),y:55+row*190,width:colWidth}}))}
  function exportPdf(){window.print()}
- return <div className="tool-wrap"><div className="toolbar-line"><button className="tool-btn primary" onClick={add}>Добавить текстовый блок</button><button className="tool-btn" onClick={()=>{const n=pageCount+1;setPageCount(n);setPage(n)}}>Добавить страницу</button><button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Предыдущая</button><button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button><button className="tool-btn" onClick={exportPdf}>Экспорт PDF</button><span className="tool-hint">Страница {page} из {pageCount}</span></div><div className="layout-editor"><div className="layout-page">{blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y}} onClick={()=>setSelected(b.id)}><textarea value={b.text} onChange={e=>setBlocks(s=>s.map(x=>x.id===b.id?{...x,text:e.target.value}:x))}/><span className="drag-hint">Блок текста · редактируйте содержимое</span></div>)}</div><aside className="layout-inspector"><b>Свойства блока</b><p>Выбранный элемент: {selected}</p><button className="tool-btn danger" onClick={()=>setBlocks(b=>b.filter(x=>x.id!==selected))}>Удалить блок</button></aside></div></div>
+ return <div className="tool-wrap">
+  <div className="toolbar-line">
+   <button className="tool-btn primary" onClick={addText}>＋ Текстовый блок</button>
+   <button className="tool-btn" onClick={()=>imageInput.current?.click()}>＋ Изображение</button>
+   <input ref={imageInput} hidden type="file" accept="image/*" onChange={e=>{addImage(e.target.files?.[0]);e.currentTarget.value=""}}/>
+   <button className="tool-btn" onClick={()=>{const n=pageCount+1;setPageCount(n);setPage(n)}}>＋ Страница</button>
+   <button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Предыдущая</button>
+   <button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button>
+   <button className="tool-btn" onClick={()=>setShowGrid(v=>!v)}>{showGrid?"Скрыть сетку":"Показать сетку"}</button>
+   <button className="tool-btn" onClick={exportPdf}>Экспорт PDF</button>
+   <span className="tool-hint">Страница {page} из {pageCount}</span>
+  </div>
+  <div className="layout-editor">
+   <div className="layout-canvas-area">
+    <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)}>
+     {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
+      {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)}/>}
+      <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
+     </div>)}
+    </div>
+   </div>
+   <aside className="layout-inspector">
+    <b>Макет и свойства</b>
+    <p>Элементы страницы: {blocks.filter(b=>b.page===page).length}</p>
+    <label>Колонки страницы<select className="tool-select" value={columns} onChange={e=>setColumns(Number(e.target.value))}><option value={1}>1 колонка</option><option value={2}>2 колонки</option><option value={3}>3 колонки</option></select></label>
+    <button className="tool-btn" onClick={distributeColumns}>Распределить текст по колонкам</button>
+    {active&&active.page===page?<div className="layout-properties">
+     <b>Выбранный блок</b>
+     {active.type==="text"?<>
+      <label>Размер шрифта<input type="number" min="8" max="96" value={active.fontSize} onChange={e=>patch(active.id,{fontSize:Math.max(8,Math.min(96,Number(e.target.value)||8))})}/></label>
+      <label>Цвет текста<input type="color" value={active.color} onChange={e=>patch(active.id,{color:e.target.value})}/></label>
+      <label>Выравнивание<select className="tool-select" value={active.align} onChange={e=>patch(active.id,{align:e.target.value as Block["align"]})}><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+     </>:<p>Изображение: {active.text}</p>}
+     <label>Ширина (px)<input type="number" min="40" max="540" value={active.width} onChange={e=>patch(active.id,{width:Math.max(40,Math.min(540,Number(e.target.value)||40))})}/></label>
+     <button className="tool-btn danger" onClick={()=>{setBlocks(b=>b.filter(x=>x.id!==active.id));setSelected(0)}}>Удалить блок</button>
+    </div>:<p>Выберите блок на странице, чтобы изменить его свойства.</p>}
+    <p className="layout-help">Перемещайте блоки перетаскиванием. PDF создаётся через системную печать браузера.</p>
+   </aside>
+  </div>
+  <div className="layout-print-pages" aria-hidden="true">
+   {Array.from({length:pageCount},(_,i)=>i+1).map(n=><div className="layout-print-page" key={n}>{blocks.filter(b=>b.page===n).map(b=><div key={b.id} className="layout-print-block" style={{left:b.x,top:b.y,width:b.width,fontSize:b.fontSize,color:b.color,textAlign:b.align}}>{b.type==="text"?b.text:<img src={b.src} alt={b.text}/>}</div>)}</div>)}
+  </div>
+ </div>;
 }
