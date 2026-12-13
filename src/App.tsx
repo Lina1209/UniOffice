@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FileText, FileImage, PenTool, ScanText, Download, Plus, Printer, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, Save, Menu, FolderOpen } from "lucide-react";
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Footer, PageNumber } from "docx";
+import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Footer, PageNumber, Table, TableRow, TableCell, WidthType, BorderStyle } from "docx";
 import mammoth from "mammoth/mammoth.browser";
 import PdfTool from "./PdfTool";
 import VectorTool from "./VectorTool";
@@ -26,7 +26,43 @@ export default function App(){
  function command(cmd:string,value?:string){editor.current?.focus();document.execCommand(cmd,false,value);setContent(editor.current?.innerHTML||"");setSaved(false)}
  function exportFile(kind:"html"|"txt"){const body=kind==="html"?`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><body>${content}</body></html>`:editor.current?.innerText||"";downloadBlob(new Blob([body],{type:kind==="html"?"text/html;charset=utf-8":"text/plain;charset=utf-8"}),`${title||"document"}.${kind}`)}
  async function importDocx(file:File){try{const result=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()});setContent(result.value||starter);setTitle(file.name.replace(/\.docx$/i,""));setNotice(result.messages.length?"Документ открыт; часть сложного оформления могла быть упрощена.":"DOCX успешно открыт.");}catch{setNotice("Не удалось открыть DOCX. Проверьте, что файл не повреждён.")}}
- async function exportDocx(){const root=document.createElement("div");root.innerHTML=editor.current?.innerHTML||content;const paragraphs:Array<Paragraph>=[];root.querySelectorAll("h1,h2,h3,p,blockquote,li").forEach(el=>{const tag=el.tagName.toLowerCase();const heading=tag==="h1"?HeadingLevel.HEADING_1:tag==="h2"?HeadingLevel.HEADING_2:tag==="h3"?HeadingLevel.HEADING_3:undefined;const alignment=(el as HTMLElement).style.textAlign==="center"?AlignmentType.CENTER:(el as HTMLElement).style.textAlign==="right"?AlignmentType.RIGHT:AlignmentType.LEFT;paragraphs.push(new Paragraph({heading,alignment,bullet:tag==="li"?{level:0}:undefined,children:inlineRuns(el)}))});if(!paragraphs.length)paragraphs.push(new Paragraph({children:[new TextRun(root.textContent||"")]}));const marginTwips=Math.round(pageMargin*56.7);const footer=new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({children:["Страница ",PageNumber.CURRENT," из ",PageNumber.TOTAL_PAGES]})]})]});const doc=new Document({sections:[{properties:{page:{margin:{top:marginTwips,right:marginTwips,bottom:marginTwips,left:marginTwips}}},footers:{default:footer},children:paragraphs}]});downloadBlob(await Packer.toBlob(doc),`${title||"document"}.docx`);setNotice("DOCX сформирован. Проверьте итоговое форматирование в текстовом редакторе.") }
+ async function exportDocx(){
+  const root=document.createElement("div");
+  root.innerHTML=editor.current?.innerHTML||content;
+  const blocks:Array<Paragraph|Table>=[];
+  const addBlock=(el:Element)=>{
+   const tag=el.tagName.toLowerCase();
+   if(tag==="table"){
+    const rows=Array.from(el.querySelectorAll(":scope > tbody > tr, :scope > thead > tr, :scope > tr"));
+    const tableRows=rows.map((row,rowIndex)=>new TableRow({children:Array.from(row.children).filter(cell=>["td","th"].includes(cell.tagName.toLowerCase())).map(cell=>{
+     const header=cell.tagName.toLowerCase()==="th"||rowIndex===0;
+     const background=(cell as HTMLElement).style.backgroundColor;
+     const fill=background&&background.startsWith("#")?background.slice(1).toUpperCase():header?"E8EEF8":undefined;
+     return new TableCell({children:[new Paragraph({children:inlineRuns(cell)})],shading:fill?{fill}:undefined});
+    })}));
+    if(tableRows.length)blocks.push(new Table({rows:tableRows,width:{size:100,type:WidthType.PERCENTAGE},borders:{
+     top:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"},bottom:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"},
+     left:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"},right:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"},
+     insideHorizontal:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"},insideVertical:{style:BorderStyle.SINGLE,size:1,color:"AAB2C0"}
+    }}));
+    return;
+   }
+   if(["h1","h2","h3","p","blockquote","li"].includes(tag)){
+    const heading=tag==="h1"?HeadingLevel.HEADING_1:tag==="h2"?HeadingLevel.HEADING_2:tag==="h3"?HeadingLevel.HEADING_3:undefined;
+    const alignment=(el as HTMLElement).style.textAlign==="center"?AlignmentType.CENTER:(el as HTMLElement).style.textAlign==="right"?AlignmentType.RIGHT:AlignmentType.LEFT;
+    blocks.push(new Paragraph({heading,alignment,bullet:tag==="li"?{level:0}:undefined,children:inlineRuns(el)}));
+    return;
+   }
+   Array.from(el.children).forEach(addBlock);
+  };
+  Array.from(root.children).forEach(addBlock);
+  if(!blocks.length)blocks.push(new Paragraph({children:[new TextRun(root.textContent||"")]}));
+  const marginTwips=Math.round(pageMargin*56.7);
+  const footer=new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({children:["Страница ",PageNumber.CURRENT," из ",PageNumber.TOTAL_PAGES]})]})]});
+  const doc=new Document({sections:[{properties:{page:{margin:{top:marginTwips,right:marginTwips,bottom:marginTwips,left:marginTwips}}},footers:{default:footer},children:blocks}]});
+  downloadBlob(await Packer.toBlob(doc),`${title||"document"}.docx`);
+  setNotice("DOCX сформирован: текст и таблицы включены. Проверьте сложное оформление в текстовом редакторе.");
+ }
 
  function insertOrUpdateToc(){const root=editor.current;if(!root)return;const headings=Array.from(root.querySelectorAll("h1,h2,h3"));if(!headings.length){setNotice("Добавьте заголовки 1–3 уровня, затем обновите оглавление.");return}headings.forEach((h,i)=>{if(!h.id)h.id="toc-heading-"+(i+1)});const items=headings.map(h=>{const level=Number(h.tagName.slice(1));const label=(h.textContent||"Без названия").replace(/</g,"&lt;").replace(/>/g,"&gt;");return '<li style="margin-left:'+(level-1)*18+'px"><a href="#'+h.id+'">'+label+'</a></li>'}).join("");const existing=root.querySelector("[data-unioffice-toc]");const html='<nav data-unioffice-toc="true"><h2>Оглавление</h2><ol>'+items+'</ol></nav>';if(existing)existing.outerHTML=html;else root.insertAdjacentHTML("afterbegin",html);setContent(root.innerHTML);setNotice("Оглавление обновлено по заголовкам документа. Обновляйте его после изменения заголовков.") }
  function insertTable(){const rows=Math.max(1,Math.min(20,Number(prompt("Количество строк (1–20)","3"))||3));const cols=Math.max(1,Math.min(12,Number(prompt("Количество столбцов (1–12)","3"))||3));let html="<table style=\"border-collapse:collapse;width:100%;margin:12px 0\"><tbody>";for(let r=0;r<rows;r++){html+="<tr>";for(let c=0;c<cols;c++){const value=r===0?"Заголовок":"Ячейка "+(r+1)+"."+(c+1);html+="<td style=\"border:1px solid #8b93a5;padding:7px\">"+value+"</td>"}html+="</tr>"}html+="</tbody></table><p><br></p>";command("insertHTML",html)}
