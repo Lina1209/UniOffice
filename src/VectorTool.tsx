@@ -1,9 +1,143 @@
 import { useRef, useState } from "react";
 import "./tools.css";
-type Shape={id:number;kind:"rect"|"ellipse"|"line"|"text";x:number;y:number;w:number;h:number;color:string;text?:string};
-export default function VectorTool(){const [shapes,setShapes]=useState<Shape[]>([]),[color,setColor]=useState("#5266dc"),[tool,setTool]=useState<Shape["kind"]>("rect"),[selected,setSelected]=useState<number|null>(null);const svg=useRef<SVGSVGElement>(null);let drag=useRef<{id:number;dx:number;dy:number}|null>(null);
- function add(){const id=Date.now();setShapes(s=>[...s,{id,kind:tool,x:90+Math.random()*80,y:70+Math.random()*80,w:150,h:95,color,text:tool==="text"?"Ваш текст":undefined}]);setSelected(id)}
- function exportSvg(){if(!svg.current)return;const copy=svg.current.cloneNode(true) as SVGSVGElement;copy.setAttribute("xmlns","http://www.w3.org/2000/svg");const blob=new Blob([new XMLSerializer().serializeToString(copy)],{type:"image/svg+xml"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="unioffice-vector.svg";a.click();URL.revokeObjectURL(url)}
- function exportPng(){if(!svg.current)return;const xml=new XMLSerializer().serializeToString(svg.current);const url=URL.createObjectURL(new Blob([xml],{type:"image/svg+xml"}));const img=new Image();img.onload=()=>{const c=document.createElement("canvas");c.width=900;c.height=600;c.getContext("2d")!.drawImage(img,0,0);c.toBlob(b=>{if(!b)return;const u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download="unioffice-vector.png";a.click();URL.revokeObjectURL(u);URL.revokeObjectURL(url)},"image/png")};img.src=url}
- return <div className="tool-wrap"><div className="toolbar-line"><select className="tool-select" value={tool} onChange={e=>setTool(e.target.value as Shape["kind"])}><option value="rect">Прямоугольник</option><option value="ellipse">Эллипс</option><option value="line">Линия</option><option value="text">Текст</option></select><input aria-label="Цвет" type="color" value={color} onChange={e=>setColor(e.target.value)}/><button className="tool-btn primary" onClick={add}>Добавить объект</button><button className="tool-btn" onClick={exportSvg}>Экспорт SVG</button><button className="tool-btn" onClick={exportPng}>Экспорт PNG</button><button className="tool-btn" onClick={()=>setShapes([])}>Очистить</button></div><div className="vector-stage"><svg ref={svg} viewBox="0 0 900 600" role="img" aria-label="Векторный холст" onPointerMove={e=>{if(!drag.current)return;const r=svg.current!.getBoundingClientRect(),x=(e.clientX-r.left)*900/r.width,y=(e.clientY-r.top)*600/r.height;setShapes(ss=>ss.map(s=>s.id===drag.current!.id?{...s,x:x-drag.current!.dx,y:y-drag.current!.dy}:s))}} onPointerUp={()=>drag.current=null}>{shapes.map(s=>{const common={fill:s.kind==="line"?"none":s.color,stroke:s.color,strokeWidth:3,opacity:.9};return <g key={s.id} onPointerDown={e=>{e.stopPropagation();setSelected(s.id);const r=svg.current!.getBoundingClientRect();const x=(e.clientX-r.left)*900/r.width,y=(e.clientY-r.top)*600/r.height;drag.current={id:s.id,dx:x-s.x,dy:y-s.y}}} style={{cursor:"move"}}>{s.kind==="rect"?<rect x={s.x} y={s.y} width={s.w} height={s.h} {...common}/>:s.kind==="ellipse"?<ellipse cx={s.x+s.w/2} cy={s.y+s.h/2} rx={s.w/2} ry={s.h/2} {...common}/>:s.kind==="line"?<line x1={s.x} y1={s.y} x2={s.x+s.w} y2={s.y+s.h} {...common}/>:<text x={s.x} y={s.y+30} fontSize="30" fill={s.color}>{s.text}</text>}{selected===s.id&&<rect x={s.x-5} y={s.y-5} width={s.w+10} height={s.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4"/>}</g>})}</svg></div><p className="tool-hint">Перетаскивайте объекты мышью или пальцем. Выберите объект, чтобы удалить его.</p>{selected!==null&&<button className="tool-btn danger" onClick={()=>{setShapes(s=>s.filter(x=>x.id!==selected));setSelected(null)}}>Удалить выбранный объект</button>}</div>
+
+type Point = { x: number; y: number };
+type Shape = {
+  id: number;
+  kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
+  x: number; y: number; w: number; h: number;
+  color: string; text?: string; points?: Point[];
+};
+const WIDTH = 900;
+const HEIGHT = 600;
+
+export default function VectorTool() {
+  const [shapes, setShapes] = useState<Shape[]>([]);
+  const [color, setColor] = useState("#5266dc");
+  const [tool, setTool] = useState<Shape["kind"]>("rect");
+  const [selected, setSelected] = useState<number | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
+  const nodeDrag = useRef<{ id: number; index: number } | null>(null);
+  const drawing = useRef<number | null>(null);
+
+  function pointFromEvent(event: React.PointerEvent<SVGSVGElement>): Point {
+    const rect = svg.current!.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * WIDTH / rect.width, y: (event.clientY - rect.top) * HEIGHT / rect.height };
+  }
+  function add() {
+    const id = Date.now();
+    const shape: Shape = { id, kind: tool, x: 120, y: 110, w: 170, h: 110, color,
+      text: tool === "text" ? "Ваш текст" : undefined,
+      points: tool === "curve" ? [{x:130,y:330},{x:250,y:180},{x:390,y:480},{x:520,y:300}] : undefined };
+    setShapes(items => [...items, shape]);
+    setSelected(id);
+  }
+  function exportSvg() {
+    if (!svg.current) return;
+    const copy = svg.current.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    copy.querySelectorAll(".vector-selection,.vector-node,.vector-handle").forEach(el => el.remove());
+    const blob = new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "unioffice-vector.svg"; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function exportPng() {
+    if (!svg.current) return;
+    const copy = svg.current.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    copy.querySelectorAll(".vector-selection,.vector-node,.vector-handle").forEach(el => el.remove());
+    const xml = new XMLSerializer().serializeToString(copy);
+    const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas"); canvas.width = WIDTH; canvas.height = HEIGHT;
+      const ctx = canvas.getContext("2d"); if (!ctx) return;
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob(blob => { if (!blob) return; const u = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = u; a.download = "unioffice-vector.png"; a.click(); window.setTimeout(() => URL.revokeObjectURL(u), 1000); }, "image/png");
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+  function updateNode(id: number, index: number, point: Point) {
+    setShapes(items => items.map(shape => shape.id === id
+      ? { ...shape, points: shape.points?.map((p, i) => i === index ? point : p) } : shape));
+  }
+  function pathData(shape: Shape) {
+    const pts = shape.points || [];
+    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}`;
+    return pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+  }
+  function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
+    if (tool !== "freehand" || (event.target as Element).tagName !== "svg") return;
+    const p = pointFromEvent(event), id = Date.now();
+    drawing.current = id; setSelected(id);
+    setShapes(items => [...items, { id, kind: "freehand", x: p.x, y: p.y, w: 0, h: 0, color, points: [p] }]);
+    svg.current?.setPointerCapture(event.pointerId);
+  }
+  function moveCanvas(event: React.PointerEvent<SVGSVGElement>) {
+    const p = pointFromEvent(event);
+    if (nodeDrag.current) { updateNode(nodeDrag.current.id, nodeDrag.current.index, p); return; }
+    if (drawing.current !== null) {
+      setShapes(items => items.map(shape => shape.id === drawing.current
+        ? { ...shape, points: [...(shape.points || []), p] } : shape));
+      return;
+    }
+    if (drag.current) setShapes(items => items.map(shape => shape.id === drag.current!.id
+      ? { ...shape, x: p.x - drag.current!.dx, y: p.y - drag.current!.dy } : shape));
+  }
+  function stopCanvas() { drawing.current = null; nodeDrag.current = null; drag.current = null; }
+
+  return <div className="tool-wrap">
+    <div className="toolbar-line">
+      <select className="tool-select" value={tool} onChange={e => setTool(e.target.value as Shape["kind"])}>
+        <option value="rect">Прямоугольник</option><option value="ellipse">Эллипс</option>
+        <option value="line">Линия</option><option value="text">Текст</option>
+        <option value="curve">Кривая Безье</option><option value="freehand">Свободное перо</option>
+      </select>
+      <input aria-label="Цвет" type="color" value={color} onChange={e => setColor(e.target.value)} />
+      <button className="tool-btn primary" onClick={add} disabled={tool === "freehand"}>Добавить объект</button>
+      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
+      <button className="tool-btn" onClick={exportPng} disabled={!shapes.length}>Экспорт PNG</button>
+      <button className="tool-btn" onClick={() => { setShapes([]); setSelected(null); }}>Очистить</button>
+    </div>
+    <div className="vector-stage">
+      <svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Векторный холст"
+        onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
+        <rect width={WIDTH} height={HEIGHT} fill="#fff" />
+        {shapes.map(shape => {
+          const common = { fill: shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand" ? "none" : shape.color,
+            stroke: shape.color, strokeWidth: 3, opacity: .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+          return <g key={shape.id} onPointerDown={event => {
+            if ((event.target as Element).classList.contains("vector-node")) return;
+            event.stopPropagation(); setSelected(shape.id);
+            if (shape.kind !== "curve" && shape.kind !== "freehand") {
+              const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
+              drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y };
+            }
+          }} style={{ cursor: "move" }}>
+            {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
+              : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
+              : shape.kind === "line" ? <line x1={shape.x} y1={shape.y} x2={shape.x + shape.w} y2={shape.y + shape.h} {...common} />
+              : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.color}>{shape.text}</text>
+              : <path d={pathData(shape)} fill="none" stroke={shape.color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+            {selected === shape.id && <g className="vector-selection">
+              {shape.kind !== "curve" && shape.kind !== "freehand" && <rect x={shape.x-5} y={shape.y-5} width={shape.w+10} height={shape.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4" />}
+              {shape.kind === "curve" && shape.points?.map((p, index) => <g key={index}>
+                {(index === 1 || index === 2) && <line className="vector-handle" x1={shape.points![index === 1 ? 0 : 3].x} y1={shape.points![index === 1 ? 0 : 3].y} x2={p.x} y2={p.y} stroke="#9aa3b3" strokeDasharray="4 3" />}
+                <circle className="vector-node" cx={p.x} cy={p.y} r={index === 0 || index === 3 ? 7 : 6} fill={index === 0 || index === 3 ? "#5266dc" : "#fff"} stroke="#263044" strokeWidth="2"
+                  style={{cursor:"grab"}} onPointerDown={event => { event.stopPropagation(); setSelected(shape.id); nodeDrag.current = {id:shape.id,index}; svg.current?.setPointerCapture(event.pointerId); }} />
+              </g>)}
+            </g>}
+          </g>;
+        })}
+      </svg>
+    </div>
+    <p className="tool-hint">Перетаскивайте фигуры. Для кривой Безье выберите её и перемещайте четыре узла: две опорные точки и две управляющие ручки. Свободное перо рисует линию движением пальца или мыши.</p>
+    {selected !== null && <div className="toolbar-line">
+      <button className="tool-btn danger" onClick={() => { setShapes(items => items.filter(shape => shape.id !== selected)); setSelected(null); }}>Удалить выбранный объект</button>
+      <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранному цвет</button>
+    </div>}
+  </div>;
 }
