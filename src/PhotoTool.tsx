@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./tools.css";
 
-type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser" };
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; clip?: { x: number; y: number; width: number; height: number } };
 
 type Layer = {
   id: string;
@@ -135,7 +135,7 @@ export default function PhotoTool() {
       const drawStroke = (target: CanvasRenderingContext2D, stroke: Stroke, erase: boolean) => {
         if (!stroke.points.length) return;
         target.save();
-        if (selection) { target.beginPath(); target.rect(selection.x, selection.y, selection.width, selection.height); target.clip(); }
+        if (stroke.clip) { target.beginPath(); target.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); target.clip(); }
         target.globalCompositeOperation = erase ? "destination-out" : "source-over";
         target.strokeStyle = stroke.color; target.fillStyle = stroke.color; target.lineWidth = stroke.size;
         target.lineCap = "round"; target.lineJoin = "round";
@@ -178,7 +178,7 @@ export default function PhotoTool() {
     const point = canvasPoint(event);
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool }]);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, clip: selection ? { ...selection } : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
