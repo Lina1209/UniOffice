@@ -306,27 +306,35 @@ export default function VectorTool() {
     });
   }
   function alignSelected(mode: "left" | "center" | "right" | "top" | "middle" | "bottom") {
-    const shape = shapes.find(item => item.id === selected);
-    if (!shape) return;
-    const points = shape.points || [];
-    const usesPoints = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
-    const bounds = usesPoints ? {
-      left: Math.min(...points.map(point => point.x)),
-      top: Math.min(...points.map(point => point.y)),
-      right: Math.max(...points.map(point => point.x)),
-      bottom: Math.max(...points.map(point => point.y))
-    } : { left: shape.x, top: shape.y, right: shape.x + shape.w, bottom: shape.y + shape.h };
-    const width = bounds.right - bounds.left;
-    const height = bounds.bottom - bounds.top;
-    const targetLeft = mode === "left" ? 0 : mode === "center" ? (WIDTH - width) / 2 : mode === "right" ? WIDTH - width : bounds.left;
-    const targetTop = mode === "top" ? 0 : mode === "middle" ? (HEIGHT - height) / 2 : mode === "bottom" ? HEIGHT - height : bounds.top;
-    const dx = targetLeft - bounds.left;
-    const dy = targetTop - bounds.top;
-    updateSelected({
-      x: shape.x + dx,
-      y: shape.y + dy,
-      points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy }))
-    });
+    const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+    const targets = shapes.filter(shape => ids.includes(shape.id));
+    if (!targets.length) return;
+    const getBounds = (shape: Shape) => {
+      const pts = shape.points || [];
+      if ((shape.kind === "curve" || shape.kind === "freehand") && pts.length) return {
+        left: Math.min(...pts.map(point => point.x)), top: Math.min(...pts.map(point => point.y)),
+        right: Math.max(...pts.map(point => point.x)), bottom: Math.max(...pts.map(point => point.y))
+      };
+      return { left: shape.x, top: shape.y, right: shape.x + shape.w, bottom: shape.y + shape.h };
+    };
+    const bounds = targets.map(shape => ({ shape, ...getBounds(shape) }));
+    const groupLeft = Math.min(...bounds.map(item => item.left));
+    const groupTop = Math.min(...bounds.map(item => item.top));
+    const groupRight = Math.max(...bounds.map(item => item.right));
+    const groupBottom = Math.max(...bounds.map(item => item.bottom));
+    const groupWidth = groupRight - groupLeft, groupHeight = groupBottom - groupTop;
+    setShapes(items => items.map(shape => {
+      const item = bounds.find(entry => entry.shape.id === shape.id);
+      if (!item) return shape;
+      const dx = mode === "left" ? groupLeft - item.left
+        : mode === "center" ? groupLeft + (groupWidth - (item.right - item.left)) / 2 - item.left
+        : mode === "right" ? groupRight - item.right : 0;
+      const dy = mode === "top" ? groupTop - item.top
+        : mode === "middle" ? groupTop + (groupHeight - (item.bottom - item.top)) / 2 - item.top
+        : mode === "bottom" ? groupBottom - item.bottom : 0;
+      return { ...shape, x: shape.x + dx, y: shape.y + dy,
+        points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) };
+    }));
   }
 
   function groupSelected() {
