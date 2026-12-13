@@ -2,15 +2,169 @@ import { useEffect, useRef, useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import "./tools.css";
+
 (pdfjs as any).GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-export default function PdfTool(){
- const [bytes,setBytes]=useState<Uint8Array|null>(null),[page,setPage]=useState(1),[pages,setPages]=useState(0),[busy,setBusy]=useState(false),[note,setNote]=useState("Загрузите PDF-файл, чтобы просмотреть и обработать его.");
- const canvas=useRef<HTMLCanvasElement>(null),input=useRef<HTMLInputElement>(null);
- async function load(f:File){setBusy(true);try{const b=new Uint8Array(await f.arrayBuffer());setBytes(b);const doc=await (pdfjs as any).getDocument({data:b.slice()}).promise;setPages(doc.numPages);setPage(1);setNote("Открыт файл: "+f.name)}catch{setNote("Не удалось открыть PDF. Возможно, файл повреждён или защищён.")}finally{setBusy(false)}}
- useEffect(()=>{let active=true;(async()=>{if(!bytes||!canvas.current)return;try{const doc=await (pdfjs as any).getDocument({data:bytes.slice()}).promise;const p=await doc.getPage(page);const viewport=p.getViewport({scale:1.25}),c=canvas.current!,ctx=c.getContext("2d")!;c.width=viewport.width;c.height=viewport.height;await p.render({canvasContext:ctx,viewport}).promise;if(active)setNote(`Страница ${page} из ${pages}`)}catch{if(active)setNote("Ошибка отображения страницы.")}})();return()=>{active=false}},[bytes,page,pages]);
- async function save(data:Uint8Array,name:string){const blob=new Blob([data as BlobPart],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
- async function mutate(fn:(doc:PDFDocument)=>Promise<void>|void,name:string){if(!bytes)return;setBusy(true);try{const doc=await PDFDocument.load(bytes);await fn(doc);await save(await doc.save(),name);setNote("Готово. Обработанный PDF скачан.")}catch{setNote("Не удалось обработать этот PDF. Возможно, файл имеет ограничения или повреждён.")}finally{setBusy(false)}}
- async function extractPage(){if(!bytes)return;setBusy(true);try{const source=await PDFDocument.load(bytes),out=await PDFDocument.create(),[p]=await out.copyPages(source,[page-1]);out.addPage(p);await save(await out.save(),"unioffice-page.pdf");setNote("Страница извлечена.")}catch{setNote("Не удалось извлечь страницу.")}finally{setBusy(false)}}
- async function merge(f:File){if(!bytes)return;setBusy(true);try{const target=await PDFDocument.load(bytes),other=await PDFDocument.load(await f.arrayBuffer()),copied=await target.copyPages(other,other.getPageIndices());copied.forEach(p=>target.addPage(p));await save(await target.save(),"unioffice-merged.pdf");setNote("PDF-файлы объединены.")}catch{setNote("Не удалось объединить файлы.")}finally{setBusy(false)}}
- return <div className="tool-wrap"><div className="toolbar-line"><button className="tool-btn primary" onClick={()=>input.current?.click()}>Открыть PDF</button><input ref={input} hidden type="file" accept="application/pdf" onChange={e=>e.target.files?.[0]&&load(e.target.files[0])}/><span className="tool-hint">{note}</span></div>{bytes?<><div className="pdf-controls"><button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Назад</button><span>{page} / {pages}</span><button className="tool-btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>Вперёд →</button><button className="tool-btn" disabled={busy} onClick={()=>mutate(d=>d.getPage(page-1).setRotation(degrees((d.getPage(page-1).getRotation().angle+90)%360)),"unioffice-rotated.pdf")}>Повернуть страницу</button><button className="tool-btn" disabled={busy||pages<=1} onClick={()=>mutate(d=>d.removePage(page-1),"unioffice-pages-edited.pdf")}>Удалить страницу</button><button className="tool-btn" disabled={busy} onClick={extractPage}>Скачать эту страницу</button><label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e=>e.target.files?.[0]&&merge(e.target.files[0])}/></label></div><div className="pdf-canvas-wrap"><canvas ref={canvas}/></div></>:<div className="empty-tool"><h3>Просмотр и обработка PDF</h3><p>Откройте документ. Можно листать страницы, поворачивать и удалять страницу, извлекать страницу и объединять два PDF.</p></div>}</div>
+
+type PdfNote = { id: string; page: number; text: string; createdAt: string };
+
+export default function PdfTool() {
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [fileName, setFileName] = useState("document.pdf");
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("Загрузите PDF-файл, чтобы просмотреть и обработать его.");
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<number[]>([]);
+  const [matchIndex, setMatchIndex] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const [notes, setNotes] = useState<PdfNote[]>([]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const searchRequest = useRef(0);
+
+  async function load(f: File) {
+    setBusy(true);
+    try {
+      const b = new Uint8Array(await f.arrayBuffer());
+      const doc = await (pdfjs as any).getDocument({ data: b.slice() }).promise;
+      setBytes(b); setFileName(f.name); setPages(doc.numPages); setPage(1);
+      setMatches([]); setMatchIndex(0); setQuery(""); setNotes([]);
+      setNote("Открыт файл: " + f.name);
+    } catch {
+      setNote("Не удалось открыть PDF. Возможно, файл повреждён или защищён.");
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (!bytes || !canvas.current) return;
+      try {
+        const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+        const p = await doc.getPage(page);
+        const viewport = p.getViewport({ scale: 1.25 });
+        const c = canvas.current!, ctx = c.getContext("2d")!;
+        c.width = viewport.width; c.height = viewport.height;
+        await p.render({ canvasContext: ctx, viewport }).promise;
+        if (active) setNote(`Страница ${page} из ${pages}`);
+      } catch { if (active) setNote("Ошибка отображения страницы."); }
+    })();
+    return () => { active = false; };
+  }, [bytes, page, pages]);
+
+  async function save(data: Uint8Array, name: string) {
+    const blob = new Blob([data as BlobPart], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function mutate(fn: (doc: PDFDocument) => Promise<void> | void, name: string) {
+    if (!bytes) return;
+    setBusy(true);
+    try {
+      const doc = await PDFDocument.load(bytes); await fn(doc);
+      await save(await doc.save(), name); setNote("Готово. Обработанный PDF скачан.");
+    } catch { setNote("Не удалось обработать этот PDF. Возможно, файл имеет ограничения или повреждён."); }
+    finally { setBusy(false); }
+  }
+
+  async function extractPage() {
+    if (!bytes) return;
+    setBusy(true);
+    try {
+      const source = await PDFDocument.load(bytes), out = await PDFDocument.create();
+      const [p] = await out.copyPages(source, [page - 1]); out.addPage(p);
+      await save(await out.save(), "unioffice-page.pdf"); setNote("Страница извлечена.");
+    } catch { setNote("Не удалось извлечь страницу."); }
+    finally { setBusy(false); }
+  }
+
+  async function merge(f: File) {
+    if (!bytes) return;
+    setBusy(true);
+    try {
+      const target = await PDFDocument.load(bytes), other = await PDFDocument.load(await f.arrayBuffer());
+      const copied = await target.copyPages(other, other.getPageIndices());
+      copied.forEach(p => target.addPage(p));
+      await save(await target.save(), "unioffice-merged.pdf"); setNote("PDF-файлы объединены.");
+    } catch { setNote("Не удалось объединить файлы."); }
+    finally { setBusy(false); }
+  }
+
+  async function searchPdf() {
+    if (!bytes || !query.trim()) { setMatches([]); return; }
+    const request = ++searchRequest.current;
+    setSearching(true); setMatches([]); setMatchIndex(0);
+    try {
+      const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+      const found: number[] = [];
+      const needle = query.trim().toLocaleLowerCase();
+      for (let i = 1; i <= doc.numPages; i++) {
+        const p = await doc.getPage(i);
+        const text = await p.getTextContent();
+        const content = text.items.map((item: any) => item.str || "").join(" ").toLocaleLowerCase();
+        if (content.includes(needle)) found.push(i);
+        if (request !== searchRequest.current) return;
+      }
+      setMatches(found);
+      if (found.length) { setPage(found[0]); setNote(`Найдено на ${found.length} страницах. Перейдите к совпадениям кнопкой «Следующее».`); }
+      else setNote("Совпадений не найдено. В сканированных PDF без текстового слоя нужен OCR.");
+    } catch { setNote("Не удалось выполнить поиск по этому PDF."); }
+    finally { if (request === searchRequest.current) setSearching(false); }
+  }
+
+  function nextMatch() {
+    if (!matches.length) return;
+    const next = (matchIndex + 1) % matches.length;
+    setMatchIndex(next); setPage(matches[next]);
+  }
+
+  function addNote() {
+    const value = noteText.trim();
+    if (!value) return;
+    setNotes(current => [...current, { id: crypto.randomUUID(), page, text: value, createdAt: new Date().toLocaleString() }]);
+    setNoteText("");
+  }
+
+  return <div className="tool-wrap">
+    <div className="toolbar-line">
+      <button className="tool-btn primary" onClick={() => input.current?.click()}>Открыть PDF</button>
+      <input ref={input} hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && load(e.target.files[0])} />
+      <span className="tool-hint">{note}</span>
+    </div>
+    {bytes ? <>
+      <div className="pdf-search-bar">
+        <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
+        <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
+        <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
+        {matches.length > 0 && <span className="tool-hint">Совпадение {matchIndex + 1} из {matches.length}</span>}
+      </div>
+      <div className="pdf-controls">
+        <button className="tool-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Назад</button>
+        <span>{page} / {pages}</span>
+        <button className="tool-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Вперёд →</button>
+        <button className="tool-btn" disabled={busy} onClick={() => mutate(d => d.getPage(page - 1).setRotation(degrees((d.getPage(page - 1).getRotation().angle + 90) % 360)), "unioffice-rotated.pdf")}>Повернуть страницу</button>
+        <button className="tool-btn" disabled={busy || pages <= 1} onClick={() => mutate(d => d.removePage(page - 1), "unioffice-pages-edited.pdf")}>Удалить страницу</button>
+        <button className="tool-btn" disabled={busy} onClick={extractPage}>Скачать эту страницу</button>
+        <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
+      </div>
+      <div className="pdf-workspace">
+        <div className="pdf-canvas-wrap"><canvas ref={canvas} /></div>
+        <aside className="pdf-notes-panel">
+          <h4>Заметки к документу</h4>
+          <p className="tool-hint">Заметка будет привязана к текущей странице {page}.</p>
+          <textarea value={noteText} onChange={e => setNoteText(e.target.value)} placeholder="Напишите заметку…" rows={4} />
+          <button className="tool-btn primary" onClick={addNote} disabled={!noteText.trim()}>Добавить заметку</button>
+          <div className="pdf-note-list">
+            {notes.filter(n => n.page === page).map(n => <article className="pdf-note-card" key={n.id}><small>{n.createdAt}</small><p>{n.text}</p><button className="tool-btn danger" onClick={() => setNotes(current => current.filter(x => x.id !== n.id))}>Удалить</button></article>)}
+            {!notes.some(n => n.page === page) && <p className="tool-hint">На этой странице заметок пока нет.</p>}
+          </div>
+          <p className="pdf-note-disclaimer">Заметки пока хранятся в текущем сеансе UniOffice отдельно от PDF и не встраиваются в скачиваемый файл.</p>
+        </aside>
+      </div>
+    </> : <div className="empty-tool"><h3>Просмотр и обработка PDF</h3><p>Откройте документ. Можно искать текст, добавлять заметки к страницам, листать, поворачивать и удалять страницы, извлекать страницу и объединять два PDF.</p></div>}
+  </div>;
 }
