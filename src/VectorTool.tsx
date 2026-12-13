@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 
@@ -14,6 +15,10 @@ const HEIGHT = 600;
 
 export default function VectorTool() {
   const [shapes, setShapes] = useState<Shape[]>([]);
+  const [projectTitle, setProjectTitle] = useState("Без названия");
+  const [saveStatus, setSaveStatus] = useState("Новый проект");
+  const [storageReady, setStorageReady] = useState(false);
+  const projectInput = useRef<HTMLInputElement>(null);
   const [color, setColor] = useState("#5266dc");
   const [tool, setTool] = useState<Shape["kind"]>("rect");
   const [selected, setSelected] = useState<number | null>(null);
@@ -21,6 +26,74 @@ export default function VectorTool() {
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number } | null>(null);
   const drawing = useRef<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = await loadLocalProject<any>("univector:current");
+        if (cancelled) return;
+        if (saved?.format === "univector-project-v1" && Array.isArray(saved.shapes) &&
+          saved.shapes.every((s: any) => s && Number.isFinite(s.id) &&
+            ["rect", "ellipse", "line", "text", "curve", "freehand"].includes(s.kind) &&
+            [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
+            (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))))) {
+          setShapes(saved.shapes);
+          setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
+          setSaveStatus("Восстановлен предыдущий проект");
+        }
+      } catch { setSaveStatus("Автосохранение недоступно"); }
+      finally { if (!cancelled) setStorageReady(true); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    setSaveStatus("Сохранение…");
+    const timer = window.setTimeout(() => {
+      saveLocalProject("univector:current", {
+        format: "univector-project-v1", title: projectTitle, shapes,
+        canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString()
+      }).then(() => setSaveStatus("Сохранено автоматически"))
+        .catch(() => setSaveStatus("Не удалось сохранить автоматически"));
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [storageReady, shapes, projectTitle]);
+
+  function projectData() {
+    return { format: "univector-project-v1", title: projectTitle, shapes,
+      canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
+  }
+  function saveProject() {
+    const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json";
+    a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setSaveStatus("Файл проекта сохранён");
+  }
+  function openProject(file: File) {
+    if (file.size > 50 * 1024 * 1024) { window.alert("Файл проекта превышает 50 МБ."); return; }
+    const reader = new FileReader();
+    reader.onerror = () => window.alert("Не удалось прочитать проект.");
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || ""));
+        const valid = data?.format === "univector-project-v1" && Array.isArray(data.shapes) &&
+          data.shapes.every((s: any) => s && Number.isFinite(s.id) &&
+            ["rect", "ellipse", "line", "text", "curve", "freehand"].includes(s.kind) &&
+            [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
+            (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))));
+        if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
+        setShapes(data.shapes); setSelected(null);
+        setProjectTitle(typeof data.title === "string" ? data.title : "Без названия");
+        setSaveStatus("Проект открыт");
+      } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось открыть проект."); }
+    };
+    reader.readAsText(file);
+  }
+
 
   function pointFromEvent(event: ReactPointerEvent<SVGSVGElement>): Point {
     const rect = svg.current!.getBoundingClientRect();
@@ -98,6 +171,11 @@ export default function VectorTool() {
         <option value="curve">Кривая Безье</option><option value="freehand">Свободное перо</option>
       </select>
       <input aria-label="Цвет" type="color" value={color} onChange={e => setColor(e.target.value)} />
+      <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
+      <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
+      <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
+      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />
+      <span className="tool-hint">{saveStatus}</span>
       <button className="tool-btn primary" onClick={add} disabled={tool === "freehand"}>Добавить объект</button>
       <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
       <button className="tool-btn" onClick={exportPng} disabled={!shapes.length}>Экспорт PNG</button>
