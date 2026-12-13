@@ -196,6 +196,12 @@ export default function PhotoTool() {
       activeStroke.current = "move";
       return;
     }
+    if (tool === "resize") {
+      if (!selected || selected.id === base.id) return;
+      resizeStart.current = { x: point.x, width: selected.width, fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
+      activeStroke.current = "resize";
+      return;
+    }
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
