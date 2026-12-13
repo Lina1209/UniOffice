@@ -23,3 +23,17 @@
 .photo-side-panel input[type="color"]{justify-self:end;width:38px;height:26px;border:0;background:transparent}
 .photo-layer-work{grid-template-columns:minmax(0,1fr) 280px}
 @media(max-width:760px){.photo-layer-work{grid-template-columns:1fr}.photo-side-panel{display:grid;grid-template-columns:1fr}.photo-layer-list{max-height:150px}}
+
+
+.pdf-search-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.pdf-search-bar input,.pdf-notes-panel textarea{min-width:0;flex:1;border:1px solid #e2e6ef;border-radius:8px;padding:10px;font:13px inherit;color:#344054;background:#fff}
+.pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:14px;align-items:start}
+.pdf-notes-panel{background:#fafbfe;border:1px solid #e8ebf2;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.pdf-notes-panel h4{margin:0;font-size:14px;color:#303b50}
+.pdf-notes-panel textarea{width:100%;resize:vertical;box-sizing:border-box;flex:auto}
+.pdf-note-list{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto}
+.pdf-note-card{background:#fff;border:1px solid #e7eaf0;border-radius:8px;padding:9px}
+.pdf-note-card small{color:#8a93a5;font-size:10px}
+.pdf-note-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:#4d5870}
+.pdf-note-disclaimer{font-size:10px;line-height:1.5;color:#8a93a5;margin:0}
+@media(max-width:760px){.pdf-workspace{grid-template-columns:1fr}.pdf-notes-panel{order:2}.pdf-canvas-wrap{padding:10px}}
