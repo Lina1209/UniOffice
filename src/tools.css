@@ -63,3 +63,16 @@
  @page{size:A4;margin:0}
 }
 @media(max-width:760px){.layout-canvas-area{padding:0}.layout-inspector{display:flex;flex-direction:column;align-items:stretch}}
+
+
+/* UniWriter additions */
+.writer-color-label{display:inline-flex;align-items:center;gap:5px;padding:0 6px;color:#657087;font-size:11px;white-space:nowrap}
+.writer-color-label input{width:28px;height:26px;padding:0;border:0;background:transparent;cursor:pointer}
+.document-page table{border-collapse:collapse;width:100%;margin:12px 0;table-layout:fixed}
+.document-page td,.document-page th{border:1px solid #8b93a5;padding:7px;min-width:25px;vertical-align:top}
+.document-page .writer-header,.document-page .writer-footer{color:#667085;font-size:11px}
+@media print{
+ .document-page{box-shadow:none!important}
+ .document-page table{break-inside:avoid}
+ .document-page tr{break-inside:avoid}
+}
