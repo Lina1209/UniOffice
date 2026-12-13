@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
@@ -15,10 +16,19 @@ export default function LayoutTool(){
  const [columns,setColumns]=useState(1);
  const [showGrid,setShowGrid]=useState(false);
  const [dragging,setDragging]=useState<number|null>(null);
+ const [projectTitle,setProjectTitle]=useState("Без названия");
+ const [saveState,setSaveState]=useState("Загрузка проекта…");
+ const [ready,setReady]=useState(false);
+ const projectInput=useRef<HTMLInputElement>(null);
  const pageRef=useRef<HTMLDivElement>(null);
  const imageInput=useRef<HTMLInputElement>(null);
 
  const active=blocks.find(b=>b.id===selected);
+ const projectData=()=>({format:"unilayout-project-v1",title:projectTitle,blocks,pageCount,columns,updatedAt:new Date().toISOString()});
+ useEffect(()=>{let cancelled=false;(async()=>{try{const saved=await loadLocalProject<any>("unilayout:current");if(cancelled)return;if(saved?.format==="unilayout-project-v1"&&Array.isArray(saved.blocks)&&saved.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image"))){setBlocks(saved.blocks);setPageCount(Math.max(1,Number(saved.pageCount)||1));setPage(1);setColumns([1,2,3].includes(saved.columns)?saved.columns:1);setProjectTitle(typeof saved.title==="string"?saved.title:"Без названия");setSaveState("Восстановлен предыдущий проект");}else setSaveState("Новый проект");}catch{setSaveState("Автосохранение недоступно");}finally{if(!cancelled)setReady(true)}})();return()=>{cancelled=true}},[]);
+ useEffect(()=>{if(!ready)return;setSaveState("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("unilayout:current",projectData()).then(()=>setSaveState("Сохранено автоматически")).catch(()=>setSaveState("Не удалось сохранить автоматически"));},650);return()=>window.clearTimeout(timer)},[ready,blocks,pageCount,columns,projectTitle]);
+ function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setSaveState("Файл проекта сохранён");}
+ function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(data?.format!=="unilayout-project-v1"||!Array.isArray(data.blocks)||!data.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image")&&typeof b.text==="string"))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
  function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
