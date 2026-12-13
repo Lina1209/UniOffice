@@ -162,6 +162,7 @@ export default function VectorTool() {
       ? { ...shape, x: p.x - drag.current!.dx, y: p.y - drag.current!.dy } : shape));
   }
   function stopCanvas() { drawing.current = null; nodeDrag.current = null; drag.current = null; }
+  // Selected-object inspector: geometry, duplication and stacking order.
   function updateSelected(patch: Partial<Shape>) {
     if (selected === null) return;
     setShapes(items => items.map(shape => shape.id === selected ? { ...shape, ...patch } : shape));
