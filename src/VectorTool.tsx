@@ -26,6 +26,37 @@ export default function VectorTool() {
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number } | null>(null);
   const drawing = useRef<number | null>(null);
+  const history = useRef<Shape[][]>([[]]);
+  const historyIndex = useRef(0);
+  const skipHistory = useRef(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+
+  useEffect(() => {
+    if (skipHistory.current) { skipHistory.current = false; return; }
+    const current = history.current[historyIndex.current];
+    if (JSON.stringify(current) === JSON.stringify(shapes)) return;
+    const next = history.current.slice(0, historyIndex.current + 1);
+    next.push(shapes.map(shape => ({ ...shape, points: shape.points?.map(point => ({ ...point })) })));
+    if (next.length > 100) next.shift();
+    history.current = next;
+    historyIndex.current = next.length - 1;
+    setHistoryVersion(value => value + 1);
+  }, [shapes]);
+
+  function undo() {
+    if (historyIndex.current <= 0) return;
+    historyIndex.current -= 1;
+    skipHistory.current = true;
+    setShapes(history.current[historyIndex.current].map(shape => ({ ...shape, points: shape.points?.map(point => ({ ...point })) })));
+    setHistoryVersion(value => value + 1);
+  }
+  function redo() {
+    if (historyIndex.current >= history.current.length - 1) return;
+    historyIndex.current += 1;
+    skipHistory.current = true;
+    setShapes(history.current[historyIndex.current].map(shape => ({ ...shape, points: shape.points?.map(point => ({ ...point })) })));
+    setHistoryVersion(value => value + 1);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -253,6 +284,8 @@ export default function VectorTool() {
       </select>
       <input aria-label="Цвет" type="color" value={color} onChange={e => setColor(e.target.value)} />
       <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
+      <button className="tool-btn" onClick={undo} disabled={historyIndex.current <= 0}>Отменить</button>
+      <button className="tool-btn" onClick={redo} disabled={historyIndex.current >= history.current.length - 1}>Повторить</button>
       <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
