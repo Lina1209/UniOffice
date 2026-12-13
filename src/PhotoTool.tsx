@@ -34,7 +34,8 @@ export default function PhotoTool() {
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
-  const selectionStart = useRef<{ x: number; y: number } | null>(null);\n  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
+  const selectionStart = useRef<{ x: number; y: number } | null>(null);
+  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -188,13 +189,24 @@ export default function PhotoTool() {
     if (!base) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = canvasPoint(event);
-    if (tool === "move") {\n      if (!selected || selected.id === base.id) return;\n      moveStart.current = { x: point.x, y: point.y, layerX: selected.x, layerY: selected.y, layerId: selected.id };\n      activeStroke.current = "move";\n      return;\n    }\n    if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
+    if (tool === "move") {
+      if (!selected || selected.id === base.id) return;
+      moveStart.current = { x: point.x, y: point.y, layerX: selected.x, layerY: selected.y, layerId: selected.id };
+      activeStroke.current = "move";
+      return;
+    }
+    if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
-    if (id === "move" && moveStart.current) {\n      const start = moveStart.current;\n      setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, x: Math.max(0, Math.round(start.layerX + point.x - start.x)), y: Math.max(0, Math.round(start.layerY + point.y - start.y)) } : layer));\n      return;\n    }\n    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
+    if (id === "move" && moveStart.current) {
+      const start = moveStart.current;
+      setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, x: Math.max(0, Math.round(start.layerX + point.x - start.x)), y: Math.max(0, Math.round(start.layerY + point.y - start.y)) } : layer));
+      return;
+    }
+    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
     setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
   }
   function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; }
@@ -293,7 +305,8 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={addText}>＋ Текстовый слой</button>
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
-      <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>\n      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
+      <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
+      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
