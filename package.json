@@ -1,17 +1,16 @@
 {
   "name": "unioffice",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": { "dev": "vite", "build": "tsc -b && vite build", "preview": "vite preview" },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "lucide-react": "latest",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.394",
     "react": "latest",
     "react-dom": "latest"
   },
-  "devDependencies": {
-    "typescript": "latest",
-    "vite": "latest"
-  }
+  "devDependencies": { "typescript": "latest", "vite": "latest" }
 }
