@@ -29,13 +29,13 @@ export default function PhotoTool() {
   const [saturate, setSaturate] = useState(100);
   const [gray, setGray] = useState(0);
   const [rotate, setRotate] = useState(0);
-  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "move">("brush");
+  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "move" | "resize">("brush");
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
-  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
+  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);\n  const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -206,10 +206,10 @@ export default function PhotoTool() {
       setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, x: Math.max(0, Math.round(start.layerX + point.x - start.x)), y: Math.max(0, Math.round(start.layerY + point.y - start.y)) } : layer));
       return;
     }
-    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
+    if (id === "resize" && resizeStart.current) {\n      const start = resizeStart.current;\n      const delta = point.x - start.x;\n      if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width + delta)) } : layer));\n      else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize + delta / 3))) } : layer));\n      return;\n    }\n    if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
     setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
   }
-  function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; }
+  function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
   function saveProject() {
     const project = {
@@ -306,7 +306,7 @@ export default function PhotoTool() {
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
-      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
+      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>\n      <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
@@ -318,7 +318,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "select" ? "crosshair" : "crosshair", touchAction: "none" }} />{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : "crosshair", touchAction: "none" }} />{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
@@ -347,7 +347,7 @@ export default function PhotoTool() {
           </>}
         </section>}
         <section className="photo-adjust">
-          <h4>Кисть и маска слоя</h4><p className="tool-hint">Выберите слой изображения и включите «Перемещение слоя», чтобы перетаскивать его прямо на холсте. Ластик доступен для выбранного слоя изображения.</p>
+          <h4>Кисть и маска слоя</h4><p className="tool-hint">Выберите слой и включите «Перемещение слоя», чтобы перетаскивать его прямо на холсте. Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
           <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => current.slice(0, -1))}>Отменить последний штрих</button>
@@ -361,6 +361,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Сохраняйте работу кнопкой «Сохранить проект» в файл JSON и открывайте её позже через «Открыть проект». Проект включает изображения, слои, текст, коррекцию, кисть, выделение, положение объектов и маски. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
+    <p className="tool-hint">Сохраняйте работу кнопкой «Сохранить проект» в файл JSON и открывайте её позже через «Открыть проект». Проект включает изображения, слои, текст, коррекцию, кисть, выделение, положение и размер объектов, маски. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
   </div>;
 }
