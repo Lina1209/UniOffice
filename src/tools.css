@@ -37,3 +37,29 @@
 .pdf-note-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:#4d5870}
 .pdf-note-disclaimer{font-size:10px;line-height:1.5;color:#8a93a5;margin:0}
 @media(max-width:760px){.pdf-workspace{grid-template-columns:1fr}.pdf-notes-panel{order:2}.pdf-canvas-wrap{padding:10px}}
+
+
+.layout-canvas-area{min-width:0;overflow:auto;padding:6px}
+.layout-page-grid{background-image:linear-gradient(to right,#dfe4ef 1px,transparent 1px),linear-gradient(to bottom,#dfe4ef 1px,transparent 1px)!important;background-size:20px 20px!important}
+.layout-block{touch-action:none;cursor:grab;box-sizing:border-box}
+.layout-block:active{cursor:grabbing}
+.layout-block textarea{box-sizing:border-box;display:block;min-height:60px;padding:5px}
+.layout-image{display:block;width:100%;height:auto;max-height:500px;object-fit:contain;pointer-events:none}
+.layout-inspector{display:flex;flex-direction:column;gap:10px}
+.layout-inspector label,.layout-properties label{display:flex;flex-direction:column;gap:5px;margin:7px 0}
+.layout-inspector input,.layout-properties input{width:100%;box-sizing:border-box;border:1px solid #e2e6ef;border-radius:7px;padding:7px;color:#4d5870}
+.layout-inspector input[type=color],.layout-properties input[type=color]{height:34px;padding:2px}
+.layout-properties{border-top:1px solid #e8ebf2;padding-top:10px}
+.layout-help{font-size:10px;color:#8a93a5;line-height:1.5}
+.layout-print-pages{display:none}
+@media print{
+ body *{visibility:hidden!important}
+ .layout-print-pages,.layout-print-pages *{visibility:visible!important}
+ .layout-print-pages{display:block!important;position:absolute!important;left:0!important;top:0!important;width:100%}
+ .layout-print-page{position:relative!important;width:595px!important;height:842px!important;margin:0 auto!important;page-break-after:always!important;background:#fff!important;overflow:hidden!important}
+ .layout-print-block{position:absolute!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;line-height:1.45!important}
+ .layout-print-block img{max-width:100%;max-height:500px;object-fit:contain}
+ .layout-editor,.toolbar-line{display:none!important}
+ @page{size:A4;margin:0}
+}
+@media(max-width:760px){.layout-canvas-area{padding:0}.layout-inspector{display:flex;flex-direction:column;align-items:stretch}}
