@@ -162,6 +162,38 @@ export default function VectorTool() {
       ? { ...shape, x: p.x - drag.current!.dx, y: p.y - drag.current!.dy } : shape));
   }
   function stopCanvas() { drawing.current = null; nodeDrag.current = null; drag.current = null; }
+  function updateSelected(patch: Partial<Shape>) {
+    if (selected === null) return;
+    setShapes(items => items.map(shape => shape.id === selected ? { ...shape, ...patch } : shape));
+  }
+  function duplicateSelected() {
+    if (selected === null) return;
+    const source = shapes.find(shape => shape.id === selected);
+    if (!source) return;
+    const id = Date.now();
+    const copy: Shape = { ...source, id, x: source.x + 24, y: source.y + 24,
+      points: source.points?.map(point => ({ x: point.x + 24, y: point.y + 24 })) };
+    setShapes(items => [...items, copy]);
+    setSelected(id);
+  }
+  function moveLayer(direction: -1 | 1) {
+    if (selected === null) return;
+    setShapes(items => {
+      const index = items.findIndex(shape => shape.id === selected);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= items.length) return items;
+      const next = [...items];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+  function editSelectedText() {
+    const shape = shapes.find(item => item.id === selected);
+    if (!shape || shape.kind !== "text") return;
+    const value = window.prompt("Текст объекта", shape.text || "");
+    if (value !== null) updateSelected({ text: value });
+  }
+
 
   return <div className="tool-wrap">
     <div className="toolbar-line">
@@ -216,7 +248,15 @@ export default function VectorTool() {
     <p className="tool-hint">Перетаскивайте фигуры. Для кривой Безье выберите её и перемещайте четыре узла: две опорные точки и две управляющие ручки. Свободное перо рисует линию движением пальца или мыши.</p>
     {selected !== null && <div className="toolbar-line">
       <button className="tool-btn danger" onClick={() => { setShapes(items => items.filter(shape => shape.id !== selected)); setSelected(null); }}>Удалить выбранный объект</button>
-      <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранному цвет</button>
+      <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
+      <button className="tool-btn" onClick={duplicateSelected}>Дублировать</button>
+      <button className="tool-btn" onClick={() => moveLayer(1)}>На передний слой</button>
+      <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
+      {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
+      <label className="tool-hint">X <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.x ?? 0)} onChange={e => updateSelected({x:Number(e.target.value)})}/></label>
+      <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
+      <label className="tool-hint">Ширина <input className="tool-input" type="number" min="1" value={Math.round(shapes.find(shape => shape.id === selected)?.w ?? 1)} onChange={e => updateSelected({w:Math.max(1,Number(e.target.value))})}/></label>
+      <label className="tool-hint">Высота <input className="tool-input" type="number" min="1" value={Math.round(shapes.find(shape => shape.id === selected)?.h ?? 1)} onChange={e => updateSelected({h:Math.max(1,Number(e.target.value))})}/></label>
     </div>}
   </div>;
 }
