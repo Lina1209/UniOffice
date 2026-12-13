@@ -8,7 +8,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -337,8 +337,9 @@ export default function VectorTool() {
         onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
-          const common = { fill: shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand" ? "none" : shape.color,
-            stroke: shape.color, strokeWidth: shape.strokeWidth ?? 3, opacity: shape.opacity ?? .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+          const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
+          const common = { fill: !isPath && shape.fillEnabled !== false ? (shape.fillColor || shape.color) : "none",
+            stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, opacity: shape.opacity ?? .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
           return <g key={shape.id} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation();
@@ -355,8 +356,8 @@ export default function VectorTool() {
             {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
               : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
               : shape.kind === "line" ? <line x1={shape.x} y1={shape.y} x2={shape.x + shape.w} y2={shape.y + shape.h} {...common} />
-              : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.color}>{shape.text}</text>
-              : <path d={pathData(shape)} fill="none" stroke={shape.color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+              : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0}>{shape.text}</text>
+              : <path d={pathData(shape)} fill="none" stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeLinecap="round" strokeLinejoin="round" />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
               {shape.kind !== "curve" && shape.kind !== "freehand" && <rect x={shape.x-5} y={shape.y-5} width={shape.w+10} height={shape.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4" />}
               {shape.kind === "curve" && shape.points?.map((p, index) => <g key={index}>
@@ -380,6 +381,10 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => alignSelected("top")}>По верху</button>
       <button className="tool-btn" onClick={() => alignSelected("middle")}>По центру Y</button>
       <button className="tool-btn" onClick={() => alignSelected("bottom")}>По низу</button>
+      <label className="tool-hint">Цвет заливки <input type="color" value={shapes.find(shape => shape.id === selected)?.fillColor || shapes.find(shape => shape.id === selected)?.color || color} onChange={e => updateSelected({fillColor:e.target.value})}/></label>
+      <label className="tool-hint"><input type="checkbox" checked={shapes.find(shape => shape.id === selected)?.fillEnabled !== false} onChange={e => updateSelected({fillEnabled:e.target.checked})}/> Заливка</label>
+      <label className="tool-hint">Цвет обводки <input type="color" value={shapes.find(shape => shape.id === selected)?.strokeColor || shapes.find(shape => shape.id === selected)?.color || color} onChange={e => updateSelected({strokeColor:e.target.value})}/></label>
+      <label className="tool-hint"><input type="checkbox" checked={shapes.find(shape => shape.id === selected)?.strokeEnabled !== false} onChange={e => updateSelected({strokeEnabled:e.target.checked})}/> Обводка</label>
       <label className="tool-hint">Непрозрачность <input className="tool-input" type="number" min="0" max="100" value={Math.round((shapes.find(shape => shape.id === selected)?.opacity ?? .95)*100)} onChange={e => updateSelected({opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100})}/></label>
       <label className="tool-hint">Толщина линии <input className="tool-input" type="number" min="1" max="100" value={shapes.find(shape => shape.id === selected)?.strokeWidth ?? 3} onChange={e => updateSelected({strokeWidth:Math.max(1,Math.min(100,Number(e.target.value)))})}/></label>
       <button className="tool-btn" onClick={() => moveLayer(1)}>На передний слой</button>
