@@ -22,6 +22,7 @@ export default function VectorTool() {
   const [color, setColor] = useState("#5266dc");
   const [tool, setTool] = useState<Shape["kind"]>("rect");
   const [selected, setSelected] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number } | null>(null);
@@ -229,8 +230,14 @@ export default function VectorTool() {
         ? { ...shape, points: [...(shape.points || []), p] } : shape));
       return;
     }
-    if (drag.current) setShapes(items => items.map(shape => shape.id === drag.current!.id
-      ? { ...shape, x: p.x - drag.current!.dx, y: p.y - drag.current!.dy } : shape));
+    if (drag.current) {
+      const moving = shapes.find(shape => shape.id === drag.current!.id);
+      const dx = p.x - drag.current!.dx - (moving?.x ?? 0);
+      const dy = p.y - drag.current!.dy - (moving?.y ?? 0);
+      const movingIds = moving?.groupId ? shapes.filter(shape => shape.groupId === moving.groupId).map(shape => shape.id) : [drag.current.id];
+      setShapes(items => items.map(shape => movingIds.includes(shape.id)
+        ? { ...shape, x: shape.x + dx, y: shape.y + dy, points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) } : shape));
+    }
   }
   function stopCanvas() { drawing.current = null; nodeDrag.current = null; drag.current = null; }
   // Selected-object inspector: geometry, duplication and stacking order.
@@ -267,6 +274,20 @@ export default function VectorTool() {
     const dx = x - shape.x, dy = y - shape.y;
     updateSelected({ x, y, points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) });
   }
+
+  function groupSelected() {
+    if (selectedIds.length < 2) return;
+    const groupId = Date.now();
+    setShapes(items => items.map(shape => selectedIds.includes(shape.id) ? { ...shape, groupId } : shape));
+  }
+  function ungroupSelected() {
+    if (selected === null) return;
+    const target = shapes.find(shape => shape.id === selected);
+    if (!target?.groupId) return;
+    const groupId = target.groupId;
+    setShapes(items => items.map(shape => shape.groupId === groupId ? { ...shape, groupId: undefined } : shape));
+  }
+
   function editSelectedText() {
     const shape = shapes.find(item => item.id === selected);
     if (!shape || shape.kind !== "text") return;
@@ -286,6 +307,8 @@ export default function VectorTool() {
       <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
       <button className="tool-btn" onClick={undo} disabled={historyIndex.current <= 0} title={`Шаг истории ${historyVersion}`}>Отменить</button>
       <button className="tool-btn" onClick={redo} disabled={historyIndex.current >= history.current.length - 1} title={`Шаг истории ${historyVersion}`}>Повторить</button>
+      <button className="tool-btn" onClick={groupSelected} disabled={selectedIds.length < 2}>Сгруппировать</button>
+      <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.find(shape => shape.id === selected)?.groupId}>Разгруппировать</button>
       <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
@@ -304,7 +327,14 @@ export default function VectorTool() {
             stroke: shape.color, strokeWidth: shape.strokeWidth ?? 3, opacity: shape.opacity ?? .95, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
           return <g key={shape.id} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
-            event.stopPropagation(); setSelected(shape.id);
+            event.stopPropagation();
+            if (event.shiftKey) {
+              setSelectedIds(ids => ids.includes(shape.id) ? ids.filter(id => id !== shape.id) : [...ids, shape.id]);
+              setSelected(shape.id);
+            } else {
+              setSelected(shape.id);
+              setSelectedIds([shape.id]);
+            }
             if (shape.kind !== "curve" && shape.kind !== "freehand") {
               const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
               drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y };
