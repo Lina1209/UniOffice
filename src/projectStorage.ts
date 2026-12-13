@@ -1,0 +1,38 @@
+const DB_NAME = "unioffice-projects";
+const STORE_NAME = "projects";
+
+function openProjectDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Не удалось открыть хранилище проектов."));
+  });
+}
+
+export async function saveLocalProject(key: string, value: unknown): Promise<void> {
+  const db = await openProjectDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("Не удалось сохранить проект."));
+    tx.onabort = () => reject(tx.error || new Error("Сохранение проекта отменено."));
+  });
+  db.close();
+}
+
+export async function loadLocalProject<T>(key: string): Promise<T | null> {
+  const db = await openProjectDb();
+  const value = await new Promise<T | null>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const request = tx.objectStore(STORE_NAME).get(key);
+    request.onsuccess = () => resolve((request.result as T | undefined) ?? null);
+    request.onerror = () => reject(request.error || new Error("Не удалось открыть автосохранение."));
+  });
+  db.close();
+  return value;
+}
