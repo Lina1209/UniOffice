@@ -283,10 +283,25 @@ export default function VectorTool() {
   function alignSelected(mode: "left" | "center" | "right" | "top" | "middle" | "bottom") {
     const shape = shapes.find(item => item.id === selected);
     if (!shape) return;
-    const x = mode === "left" ? 0 : mode === "center" ? (WIDTH - shape.w) / 2 : mode === "right" ? WIDTH - shape.w : shape.x;
-    const y = mode === "top" ? 0 : mode === "middle" ? (HEIGHT - shape.h) / 2 : mode === "bottom" ? HEIGHT - shape.h : shape.y;
-    const dx = x - shape.x, dy = y - shape.y;
-    updateSelected({ x, y, points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) });
+    const points = shape.points || [];
+    const usesPoints = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
+    const bounds = usesPoints ? {
+      left: Math.min(...points.map(point => point.x)),
+      top: Math.min(...points.map(point => point.y)),
+      right: Math.max(...points.map(point => point.x)),
+      bottom: Math.max(...points.map(point => point.y))
+    } : { left: shape.x, top: shape.y, right: shape.x + shape.w, bottom: shape.y + shape.h };
+    const width = bounds.right - bounds.left;
+    const height = bounds.bottom - bounds.top;
+    const targetLeft = mode === "left" ? 0 : mode === "center" ? (WIDTH - width) / 2 : mode === "right" ? WIDTH - width : bounds.left;
+    const targetTop = mode === "top" ? 0 : mode === "middle" ? (HEIGHT - height) / 2 : mode === "bottom" ? HEIGHT - height : bounds.top;
+    const dx = targetLeft - bounds.left;
+    const dy = targetTop - bounds.top;
+    updateSelected({
+      x: shape.x + dx,
+      y: shape.y + dy,
+      points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy }))
+    });
   }
 
   function groupSelected() {
