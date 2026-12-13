@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./tools.css";
 
-type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; clip?: { x: number; y: number; width: number; height: number } };
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number } };
 
 type Layer = {
   id: string;
@@ -104,13 +104,24 @@ export default function PhotoTool() {
       composite.width = canvasEl.width; composite.height = canvasEl.height;
       const ctx = composite.getContext("2d");
       if (!ctx) return;
-      ctx.save();
-      ctx.translate(canvasEl.width / 2, canvasEl.height / 2);
-      ctx.rotate(rotate * Math.PI / 180);
-      ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) grayscale(${gray}%)`;
-      ctx.drawImage(baseImage, -baseImage.width / 2, -baseImage.height / 2);
-      ctx.restore();
-      ctx.filter = "none";
+      const eraseLayer = (target: HTMLCanvasElement, layerId: string) => {
+        const maskCtx = target.getContext("2d"); if (!maskCtx) return;
+        for (const stroke of strokes) {
+          if (stroke.mode !== "eraser" || stroke.layerId !== layerId || !stroke.points.length) continue;
+          maskCtx.save();
+          if (stroke.clip) { maskCtx.beginPath(); maskCtx.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); maskCtx.clip(); }
+          maskCtx.globalCompositeOperation = "destination-out"; maskCtx.lineWidth = stroke.size; maskCtx.lineCap = "round"; maskCtx.lineJoin = "round";
+          if (stroke.points.length === 1) { maskCtx.beginPath(); maskCtx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); maskCtx.fill(); }
+          else { maskCtx.beginPath(); maskCtx.moveTo(stroke.points[0].x, stroke.points[0].y); for (const point of stroke.points.slice(1)) maskCtx.lineTo(point.x, point.y); maskCtx.stroke(); }
+          maskCtx.restore();
+        }
+      };
+      const baseCanvas = document.createElement("canvas"); baseCanvas.width = canvasEl.width; baseCanvas.height = canvasEl.height;
+      const baseCtx = baseCanvas.getContext("2d"); if (!baseCtx) return;
+      baseCtx.translate(canvasEl.width / 2, canvasEl.height / 2); baseCtx.rotate(rotate * Math.PI / 180);
+      baseCtx.filter = "brightness(" + brightness + "%) contrast(" + contrast + "%) saturate(" + saturate + "%) grayscale(" + gray + "%)";
+      baseCtx.drawImage(baseImage, -baseImage.width / 2, -baseImage.height / 2); baseCtx.filter = "none";
+      eraseLayer(baseCanvas, base.id); ctx.drawImage(baseCanvas, 0, 0);
       for (const layer of layers) {
         if (!layer.visible || layer.id === base.id) continue;
         ctx.save();
@@ -121,7 +132,9 @@ export default function PhotoTool() {
           try { await image.decode(); } catch { ctx.restore(); continue; }
           if (cancelled) return;
           const ratio = image.height / image.width;
-          ctx.drawImage(image, layer.x, layer.y, layer.width, layer.width * ratio);
+          const layerCanvas = document.createElement("canvas"); layerCanvas.width = canvasEl.width; layerCanvas.height = canvasEl.height;
+          const layerCtx = layerCanvas.getContext("2d");
+          if (layerCtx) { layerCtx.drawImage(image, layer.x, layer.y, layer.width, layer.width * ratio); eraseLayer(layerCanvas, layer.id); ctx.drawImage(layerCanvas, 0, 0); }
         } else if (layer.type === "text") {
           ctx.font = `600 ${layer.fontSize || 42}px Arial, sans-serif`;
           ctx.fillStyle = layer.color || "#ffffff";
@@ -133,7 +146,7 @@ export default function PhotoTool() {
         ctx.restore();
       }
       const drawStroke = (target: CanvasRenderingContext2D, stroke: Stroke, erase: boolean) => {
-        if (!stroke.points.length) return;
+        if (!stroke.points.length || stroke.mode !== "brush") return;
         target.save();
         if (stroke.clip) { target.beginPath(); target.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); target.clip(); }
         target.globalCompositeOperation = erase ? "destination-out" : "source-over";
@@ -144,7 +157,6 @@ export default function PhotoTool() {
         target.restore();
       };
       // Erasing is stored as a reversible alpha mask; source layers remain unchanged.
-      for (const stroke of strokes) if (stroke.mode === "eraser") drawStroke(ctx, stroke, true);
       finalCtx.clearRect(0, 0, canvasEl.width, canvasEl.height);
       finalCtx.drawImage(composite, 0, 0);
       for (const stroke of strokes) if (stroke.mode === "brush") drawStroke(finalCtx, stroke, false);
@@ -178,7 +190,7 @@ export default function PhotoTool() {
     const point = canvasPoint(event);
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, clip: selection ? { ...selection } : undefined }]);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: tool, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
@@ -247,7 +259,7 @@ export default function PhotoTool() {
           </>}
         </section>}
         <section className="photo-adjust">
-          <h4>Кисть и ластик</h4>
+          <h4>Кисть и маска слоя</h4><p className="tool-hint">Выберите слой изображения в списке, затем используйте ластик: маска затронет только этот слой.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
           <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => current.slice(0, -1))}>Отменить последний штрих</button>
@@ -261,6 +273,6 @@ export default function PhotoTool() {
         </section>
       </aside>
     </div> : <div className="empty-tool"><h3>Редактор изображений</h3><p>Откройте фото. Можно добавлять изображения и текст отдельными слоями, менять их порядок, видимость, прозрачность и положение, а затем экспортировать общий результат.</p></div>}
-    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть и ластик применяются к итоговой композиции. Выделение ограничивает новые штрихи выбранным прямоугольником; сложные маски и ретушь будут отдельным этапом.</p>
+    <p className="tool-hint">Слои и композиция пока работают в рамках текущего сеанса браузера. Кисть рисует поверх композиции, а ластик создаёт обратимую маску выбранного слоя изображения. Маски текста и сложные маски пока не поддерживаются.</p>
   </div>;
 }
