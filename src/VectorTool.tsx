@@ -284,8 +284,8 @@ export default function VectorTool() {
       </select>
       <input aria-label="Цвет" type="color" value={color} onChange={e => setColor(e.target.value)} />
       <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
-      <button className="tool-btn" onClick={undo} disabled={historyIndex.current <= 0}>Отменить</button>
-      <button className="tool-btn" onClick={redo} disabled={historyIndex.current >= history.current.length - 1}>Повторить</button>
+      <button className="tool-btn" onClick={undo} disabled={historyIndex.current <= 0} title={`Шаг истории ${historyVersion}`}>Отменить</button>
+      <button className="tool-btn" onClick={redo} disabled={historyIndex.current >= history.current.length - 1} title={`Шаг истории ${historyVersion}`}>Повторить</button>
       <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
