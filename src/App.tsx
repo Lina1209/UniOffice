@@ -21,7 +21,8 @@ function inlineRuns(node:Node):TextRun[]{const runs:TextRun[]=[];node.childNodes
 export default function App(){
  const [active,setActive]=useState<ModuleId>("writer"),[content,setContent]=useState(()=>localStorage.getItem("unioffice-document")||starter),[title,setTitle]=useState("Без названия"),[saved,setSaved]=useState(true),[sidebar,setSidebar]=useState(true),[notice,setNotice]=useState(""),[pageMargin,setPageMargin]=useState(()=>Number(localStorage.getItem("unioffice-page-margin"))||20);
  const editor=useRef<HTMLDivElement>(null),docxInput=useRef<HTMLInputElement>(null),imageInput=useRef<HTMLInputElement>(null);
- useEffect(()=>{localStorage.setItem("unioffice-document",content);setSaved(true)},[content]);\n useEffect(()=>{localStorage.setItem("unioffice-page-margin",String(pageMargin))},[pageMargin]);
+ useEffect(()=>{localStorage.setItem("unioffice-document",content);setSaved(true)},[content]);
+ useEffect(()=>{localStorage.setItem("unioffice-page-margin",String(pageMargin))},[pageMargin]);
  function command(cmd:string,value?:string){editor.current?.focus();document.execCommand(cmd,false,value);setContent(editor.current?.innerHTML||"");setSaved(false)}
  function exportFile(kind:"html"|"txt"){const body=kind==="html"?`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><body>${content}</body></html>`:editor.current?.innerText||"";downloadBlob(new Blob([body],{type:kind==="html"?"text/html;charset=utf-8":"text/plain;charset=utf-8"}),`${title||"document"}.${kind}`)}
  async function importDocx(file:File){try{const result=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()});setContent(result.value||starter);setTitle(file.name.replace(/\.docx$/i,""));setNotice(result.messages.length?"Документ открыт; часть сложного оформления могла быть упрощена.":"DOCX успешно открыт.");}catch{setNotice("Не удалось открыть DOCX. Проверьте, что файл не повреждён.")}}
