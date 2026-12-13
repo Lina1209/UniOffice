@@ -128,8 +128,16 @@ export default function PdfTool() {
     if (!bytes) return;
     setBusy(true);
     try {
-      const doc = await PDFDocument.load(bytes); await fn(doc);
-      await save(await doc.save(), name); setNote("Готово. Обработанный PDF скачан.");
+      const doc = await PDFDocument.load(bytes);
+      await fn(doc);
+      if (doc.getPageCount() < 1) throw new Error("В PDF должна остаться хотя бы одна страница.");
+      const updated = await doc.save();
+      setBytes(updated);
+      setPages(doc.getPageCount());
+      setPage(current => Math.min(current, doc.getPageCount()));
+      setMatches([]); setMatchIndex(0);
+      await save(updated, name);
+      setNote("Изменения применены к открытому документу и сохранены в PDF.");
     } catch { setNote("Не удалось обработать этот PDF. Возможно, файл имеет ограничения или повреждён."); }
     finally { setBusy(false); }
   }
@@ -152,7 +160,10 @@ export default function PdfTool() {
       const target = await PDFDocument.load(bytes), other = await PDFDocument.load(await f.arrayBuffer());
       const copied = await target.copyPages(other, other.getPageIndices());
       copied.forEach(p => target.addPage(p));
-      await save(await target.save(), "unioffice-merged.pdf"); setNote("PDF-файлы объединены.");
+      const updated = await target.save();
+      setBytes(updated); setPages(target.getPageCount()); setMatches([]); setMatchIndex(0);
+      await save(updated, "unioffice-merged.pdf");
+      setNote("Файлы объединены. Обновлённый документ открыт в UniPDF.");
     } catch { setNote("Не удалось объединить файлы."); }
     finally { setBusy(false); }
   }
@@ -217,6 +228,7 @@ export default function PdfTool() {
         <button className="tool-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Вперёд →</button>
         <button className="tool-btn" disabled={busy} onClick={() => mutate(d => d.getPage(page - 1).setRotation(degrees((d.getPage(page - 1).getRotation().angle + 90) % 360)), "unioffice-rotated.pdf")}>Повернуть страницу</button>
         <button className="tool-btn" disabled={busy || pages <= 1} onClick={() => mutate(d => d.removePage(page - 1), "unioffice-pages-edited.pdf")}>Удалить страницу</button>
+        <button className="tool-btn" disabled={busy || page <= 1} onClick={() => mutate(async d => { const source = await PDFDocument.load(await d.save()); const indices = source.getPageIndices(); [indices[page - 2], indices[page - 1]] = [indices[page - 1], indices[page - 2]]; const reordered = await PDFDocument.create(); const copied = await reordered.copyPages(source, indices); copied.forEach(p => reordered.addPage(p)); const rebuilt = await reordered.save(); const replacement = await PDFDocument.load(rebuilt); d.getPages().forEach((_, i) => d.removePage(0)); const pagesToAdd = await d.copyPages(replacement, replacement.getPageIndices()); pagesToAdd.forEach(p => d.addPage(p)); }, "unioffice-reordered.pdf")}>↑ Переместить выше</button>
         <button className="tool-btn" disabled={busy} onClick={extractPage}>Скачать эту страницу</button>
         <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
       </div>
