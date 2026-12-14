@@ -337,6 +337,39 @@ export default function VectorTool() {
     }));
   }
 
+  function distributeSelected(axis: "horizontal" | "vertical") {
+    const ids = selectedIds.length > 2 ? selectedIds : [];
+    const targets = shapes.filter(shape => ids.includes(shape.id));
+    if (targets.length < 3) return;
+    const bounds = targets.map(shape => {
+      const pts = shape.points || [];
+      const path = (shape.kind === "curve" || shape.kind === "freehand") && pts.length > 0;
+      const left = path ? Math.min(...pts.map(p => p.x)) : shape.x;
+      const top = path ? Math.min(...pts.map(p => p.y)) : shape.y;
+      const right = path ? Math.max(...pts.map(p => p.x)) : shape.x + shape.w;
+      const bottom = path ? Math.max(...pts.map(p => p.y)) : shape.y + shape.h;
+      return { shape, left, top, right, bottom };
+    }).sort((a,b) => axis === "horizontal" ? a.left - b.left : a.top - b.top);
+    const first = bounds[0], last = bounds[bounds.length - 1];
+    const totalSize = axis === "horizontal" ? last.right - first.left : last.bottom - first.top;
+    const occupied = bounds.reduce((sum,item) => sum + (axis === "horizontal" ? item.right-item.left : item.bottom-item.top),0);
+    const gap = (totalSize - occupied) / (bounds.length - 1);
+    let cursor = axis === "horizontal" ? first.left : first.top;
+    const offsets = new Map<number,{dx:number;dy:number}>();
+    for (const item of bounds) {
+      const start = axis === "horizontal" ? item.left : item.top;
+      const delta = cursor - start;
+      offsets.set(item.shape.id, axis === "horizontal" ? {dx:delta,dy:0} : {dx:0,dy:delta});
+      cursor += (axis === "horizontal" ? item.right-item.left : item.bottom-item.top) + gap;
+    }
+    setShapes(items => items.map(shape => {
+      const offset = offsets.get(shape.id);
+      if (!offset) return shape;
+      return { ...shape, x: shape.x + offset.dx, y: shape.y + offset.dy,
+        points: shape.points?.map(point => ({x:point.x+offset.dx,y:point.y+offset.dy})) };
+    }));
+  }
+
   function groupSelected() {
     if (selectedIds.length < 2) return;
     const groupId = Date.now();
@@ -369,6 +402,8 @@ export default function VectorTool() {
       <input aria-label="Название проекта" className="tool-input" value={projectTitle} onChange={e => setProjectTitle(e.target.value)} />
       <button className="tool-btn" onClick={undo} disabled={historyIndex.current <= 0} title={`Шаг истории ${historyVersion}`}>Отменить</button>
       <button className="tool-btn" onClick={redo} disabled={historyIndex.current >= history.current.length - 1} title={`Шаг истории ${historyVersion}`}>Повторить</button>
+      <button className="tool-btn" onClick={() => distributeSelected("horizontal")} disabled={selectedIds.length < 3}>Распределить по горизонтали</button>
+      <button className="tool-btn" onClick={() => distributeSelected("vertical")} disabled={selectedIds.length < 3}>Распределить по вертикали</button>
       <button className="tool-btn" onClick={groupSelected} disabled={selectedIds.length < 2}>Сгруппировать</button>
       <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.find(shape => shape.id === selected)?.groupId}>Разгруппировать</button>
       <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
