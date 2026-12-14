@@ -760,7 +760,7 @@ export default function PhotoTool() {
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
       }} /></label>
-      <button className="tool-btn" disabled={!base} onClick={exportLayeredSvg}>Экспорт слоёв SVG</button>
+      <button className="tool-btn" disabled={!base} onClick={()=>exportLayeredSvg()}>Экспорт слоёв SVG</button>
       <button className="tool-btn" disabled={!base} onClick={()=>exportLayeredSvg(true)}>Слои SVG в библиотеку</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={saveCompositeToLibrary}>В общую библиотеку</button>
