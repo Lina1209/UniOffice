@@ -26,7 +26,24 @@ export default function SharedAssetLibrary() {
    if(file.size>MAX_ITEM){setMessage("Файл больше 20 МБ: "+file.name);continue;}
    if(projectedTotal+file.size>MAX_TOTAL){setMessage("Достигнут лимит библиотеки 100 МБ. Удалите ненужные материалы.");break;}
    try{
-    const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);});
+    const data=await (file.type==="image/svg+xml" || /\\.svg$/i.test(file.name)
+     ? file.text().then(source=>{
+        const xml=new DOMParser().parseFromString(source,"image/svg+xml");
+        const root=xml.documentElement;
+        if(xml.querySelector("parsererror")||root.localName!=="svg")throw new Error("Некорректный SVG");
+        root.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video").forEach(node=>node.remove());
+        root.querySelectorAll("style").forEach(node=>{if(/@import|url\\(\\s*(?!#)/i.test(node.textContent||""))node.remove();});
+        Array.from([root,...Array.from(root.querySelectorAll("*"))]).forEach(node=>{
+         Array.from(node.attributes).forEach(attribute=>{
+          const name=attribute.name.toLowerCase(),value=attribute.value.trim();
+          if(name.startsWith("on"))node.removeAttribute(attribute.name);
+          else if((name==="href"||name==="xlink:href")&&value&&!value.startsWith("#")&&!/^data:image\\/(png|jpeg|jpg|webp|gif);base64,/i.test(value))node.removeAttribute(attribute.name);
+          else if((name==="style"&&/url\\(\\s*(?!#)/i.test(value))||/javascript\\s*:/i.test(value))node.removeAttribute(attribute.name);
+         });
+        });
+        return "data:image/svg+xml;base64,"+btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(root))));
+       })
+     : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
     projectedTotal+=file.size;
     setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
     setMessage("Добавлен материал: "+file.name);
