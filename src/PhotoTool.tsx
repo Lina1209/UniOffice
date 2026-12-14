@@ -371,6 +371,45 @@ export default function PhotoTool() {
     reader.readAsText(file);
   }
 
+  function cropToSelection() {
+    const source = canvas.current;
+    if (!source || !base || !selection) return;
+    const x = Math.max(0, Math.floor(selection.x));
+    const y = Math.max(0, Math.floor(selection.y));
+    const right = Math.min(source.width, Math.ceil(selection.x + selection.width));
+    const bottom = Math.min(source.height, Math.ceil(selection.y + selection.height));
+    const width = right - x;
+    const height = bottom - y;
+    if (width < 2 || height < 2) {
+      window.alert("Выделите область шириной и высотой не менее 2 пикселей.");
+      return;
+    }
+    if (!window.confirm("Обрезать изображение по выделенной области? Слои и эффекты будут объединены в один слой. Исходный проект останется в предыдущем автосохранении, пока новая версия не сохранится.")) return;
+    try {
+      const output = document.createElement("canvas");
+      output.width = width;
+      output.height = height;
+      const context = output.getContext("2d");
+      if (!context) throw new Error("Canvas недоступен.");
+      context.drawImage(source, x, y, width, height, 0, 0, width, height);
+      const src = output.toDataURL("image/png");
+      const cropped: Layer = {
+        id: makeId(), name: "Обрезанное изображение.png", type: "image", src,
+        x: 0, y: 0, width, height, sourceWidth: width,
+        opacity: 1, visible: true
+      };
+      setLayers([cropped]);
+      setSelectedId(cropped.id);
+      setStrokes([]);
+      setSelection(null);
+      setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0);
+      setTool("brush");
+      setSaveStatus("Обрезанный проект сохранён автоматически");
+    } catch {
+      window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения.");
+    }
+  }
+
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
       if (!blob) return;
@@ -393,6 +432,7 @@ export default function PhotoTool() {
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
+      <button className="tool-btn primary" disabled={!base || !selection || selection.width < 2 || selection.height < 2} onClick={cropToSelection}>Обрезать по выделению</button>
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
