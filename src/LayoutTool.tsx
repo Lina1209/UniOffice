@@ -66,8 +66,10 @@ export default function LayoutTool(){
       if(!/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(src))return;
       imported.push({id,type:"image",text:"Импортированное изображение",src,imageFit:"contain",x:ox+(num("x",0)-vb[0])*scale,y:oy+(num("y",0)-vb[1])*scale,width:Math.max(20,num("width",120)*scale),height:Math.max(20,num("height",100)*scale),page,fontSize:16,color:"#263044",align:"left"});
      }else{
-      const size=Math.max(8,Math.min(96,num("font-size",24)*scale)),x=ox+(num("x",0)-vb[0])*scale,y=oy+(num("y",24)-vb[1])*scale-size,textContent=(node.textContent||"").trim();
-      if(!textContent)return;
+       const size=Math.max(8,Math.min(96,num("font-size",24)*scale)),x=ox+(num("x",0)-vb[0])*scale,y=oy+(num("y",24)-vb[1])*scale-size;
+       const tspans=Array.from(node.querySelectorAll(":scope > tspan"));
+       const textContent=(tspans.length?tspans.map(span=>(span.textContent||"").trim()).join("\n"):(node.textContent||"").trim()).replace(/\n{3,}/g,"\n\n");
+       if(!textContent)return;
       const rawFill=node.getAttribute("fill")||"#263044";
       const color=/^#[0-9a-f]{3,8}$/i.test(rawFill)||/^rgba?\([\d\s.,%]+\)$/i.test(rawFill)||/^(black|white|red|blue|green|gray|grey|transparent)$/i.test(rawFill)?rawFill:"#263044";
       const requestedFont=(node.getAttribute("font-family")||"Arial").replace(/["']/g,"").trim();
@@ -76,7 +78,7 @@ export default function LayoutTool(){
       const fontStyle=node.getAttribute("font-style")==="italic"?"italic":"normal";
       const textAnchor=node.getAttribute("text-anchor");
       const align:Block["align"]=textAnchor==="middle"?"center":textAnchor==="end"?"right":"left";
-      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color,align,fontFamily,fontWeight,fontStyle});
+      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*Math.max(1,textContent.split("\n").length)*1.35),page,fontSize:size,color,align,fontFamily,fontWeight,fontStyle});
      }
     });
     if(!imported.length)throw new Error("В SVG нет встроенных изображений или текстовых объектов для переноса.");
