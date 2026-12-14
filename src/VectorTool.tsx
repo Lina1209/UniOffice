@@ -11,7 +11,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand" | "image";
   x: number; y: number; w: number; h: number;
-  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; skewX?: number; skewY?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic"; textAnchor?: "start" | "middle" | "end";
+  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; skewX?: number; skewY?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; gradientStops?: { offset: number; color: string; opacity?: number }[]; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic"; textAnchor?: "start" | "middle" | "end";
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -211,7 +211,7 @@ export default function VectorTool() {
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
-        const gradientDefinitions = new Map<string, { start: string; end: string; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number }>();
+        const gradientDefinitions = new Map<string, { start: string; end: string; stops: { offset: number; color: string; opacity?: number }[]; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number }>();
         Array.from(xml.querySelectorAll("linearGradient,radialGradient")).forEach(gradient => {
           const id = gradient.getAttribute("id");
           if (!id) return;
@@ -228,11 +228,18 @@ export default function VectorTool() {
             return Number.isFinite(parsed) ? parsed : fallback;
           };
           const first = stops[0], last = stops[stops.length - 1];
+          const parsedStops = stops.map(stop => {
+            const offsetValue = stop.getAttribute("offset") || "0";
+            const offset = offsetValue.endsWith("%") ? Number(offsetValue.slice(0,-1)) : Number(offsetValue) * 100;
+            const opacityValue = Number(stop.getAttribute("stop-opacity") || 1);
+            return { offset: Math.max(0,Math.min(100,Number.isFinite(offset)?offset:0)), color: stopColor(stop), opacity: Number.isFinite(opacityValue)?Math.max(0,Math.min(1,opacityValue)):1 };
+          });
           const x1 = percent(gradient.getAttribute("x1"), 0), y1 = percent(gradient.getAttribute("y1"), 0);
           const x2 = percent(gradient.getAttribute("x2"), 100), y2 = percent(gradient.getAttribute("y2"), 0);
           gradientDefinitions.set(id, {
             start: first ? stopColor(first) : "#5266dc",
             end: last ? stopColor(last) : "#ffffff",
+            stops: parsedStops,
             type: gradient.localName === "radialGradient" ? "radial" : "linear",
             angle: Math.atan2(y2-y1, x2-x1) * 180 / Math.PI,
             cx: percent(gradient.getAttribute("cx"), 50),
@@ -253,7 +260,7 @@ export default function VectorTool() {
           const gradient = gradientMatch ? gradientDefinitions.get(gradientMatch[1]) : undefined;
           const safeColor=(value:string,fallback:string)=>/^#[0-9a-f]{3,8}$/i.test(value)||/^(black|white|red|blue|green|gray|grey)$/i.test(value)?value:fallback;
           const numericStyle=(name:string,fallback:number)=>{const value=Number(styleValue(name));return styleValue(name)!==""&&Number.isFinite(value)?value:fallback;};
-          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"],...(gradient?{gradientStart:gradient.start,gradientEnd:gradient.end,gradientType:gradient.type,gradientAngle:gradient.angle,gradientCenterX:gradient.cx,gradientCenterY:gradient.cy,gradientRadius:gradient.radius}:{})};
+          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"],...(gradient?{gradientStart:gradient.start,gradientEnd:gradient.end,gradientStops:gradient.stops,gradientType:gradient.type,gradientAngle:gradient.angle,gradientCenterX:gradient.cx,gradientCenterY:gradient.cy,gradientRadius:gradient.radius}:{})};
           const id = baseId + index + 1;
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
@@ -910,7 +917,7 @@ export default function VectorTool() {
     <div className="vector-stage">
       <svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Векторный холст"
         onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
-        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => { const angle=(shape.gradientAngle??45)*Math.PI/180; const dx=Math.cos(angle)*50, dy=Math.sin(angle)*50; return shape.gradientType === "radial" ? <radialGradient key={shape.id} id={`vector-gradient-${shape.id}`} cx={`${shape.gradientCenterX??50}%`} cy={`${shape.gradientCenterY??50}%`} r={`${shape.gradientRadius??70}%`}><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></radialGradient> : <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1={`${50-dx}%`} y1={`${50-dy}%`} x2={`${50+dx}%`} y2={`${50+dy}%`}><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></linearGradient>; })}</defs>
+        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => { const angle=(shape.gradientAngle??45)*Math.PI/180; const dx=Math.cos(angle)*50, dy=Math.sin(angle)*50; return shape.gradientType === "radial" ? <radialGradient key={shape.id} id={`vector-gradient-${shape.id}`} cx={`${shape.gradientCenterX??50}%`} cy={`${shape.gradientCenterY??50}%`} r={`${shape.gradientRadius??70}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</radialGradient> : <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1={`${50-dx}%`} y1={`${50-dy}%`} x2={`${50+dx}%`} y2={`${50+dy}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</linearGradient>; })}</defs>
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
