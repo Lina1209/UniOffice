@@ -770,7 +770,29 @@ export default function VectorTool() {
   }
 
 
-  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>selectedIds.includes(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{if(action.type==="add_text_object"&&typeof action.text==="string"){const id=Date.now();setShapes(current=>[...current,{id,kind:"text",x:80,y:80,w:300,h:70,color,fillColor:"transparent",fillEnabled:false,strokeEnabled:false,text:action.text!,opacity:1,strokeWidth:1}]);setSelected(id);setSelectedIds([id]);}}}/>
+  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>selectedIds.includes(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{
+      if(action.type==="add_text_object"&&typeof action.text==="string"){
+        const id=Math.max(Date.now(),...shapes.map(shape=>shape.id+1));
+        setShapes(current=>[...current,{id,kind:"text",x:80,y:80,w:300,h:70,color,fillColor:"transparent",fillEnabled:false,strokeEnabled:false,text:action.text!,opacity:1,strokeWidth:1}]);
+        setSelected(id);setSelectedIds([id]);return;
+      }
+      if(action.type==="add_vector_shape"&&action.kind){
+        const id=Math.max(Date.now(),...shapes.map(shape=>shape.id+1));
+        const kind=action.kind;
+        setShapes(current=>[...current,{id,kind,x:action.x??80,y:action.y??80,w:action.w??180,h:action.h??100,color:action.color||color,fillColor:action.color||color,strokeColor:action.color||color,fillEnabled:kind!=="line",strokeEnabled:true,text:kind==="text"?(action.text||"Надпись"):undefined,opacity:1,strokeWidth:2}]);
+        setSelected(id);setSelectedIds([id]);return;
+      }
+      if(action.type==="set_vector_style"){
+        const patch:Partial<Shape>={};
+        if(action.fillColor!==undefined)patch.fillColor=action.fillColor;
+        if(action.strokeColor!==undefined)patch.strokeColor=action.strokeColor;
+        if(action.strokeWidth!==undefined)patch.strokeWidth=action.strokeWidth;
+        if(action.opacity!==undefined)patch.opacity=action.opacity;
+        if(action.fillEnabled!==undefined)patch.fillEnabled=action.fillEnabled;
+        if(action.strokeEnabled!==undefined)patch.strokeEnabled=action.strokeEnabled;
+        updateSelection(patch);
+      }
+    }}/>
     <div className="toolbar-line">
       <select className="tool-select" value={tool} onChange={e => setTool(e.target.value as Shape["kind"])}>
         <option value="rect">Прямоугольник</option><option value="ellipse">Эллипс</option>
