@@ -5,7 +5,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
-type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
+type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right"; fontFamily?:string; fontWeight?: "normal"|"bold"; fontStyle?: "normal"|"italic" };
 const initial:Block[]=[
  {id:1,type:"text",text:"Заголовок публикации",x:54,y:55,width:480,height:90,page:1,fontSize:28,color:"#202b42",align:"left"},
  {id:2,type:"text",text:"Добавьте сюда текст вашей книги, журнала или каталога. Создавайте блоки, меняйте оформление и размещайте материалы на странице.",x:54,y:155,width:480,height:180,page:1,fontSize:15,color:"#354158",align:"left"}
@@ -70,7 +70,13 @@ export default function LayoutTool(){
       if(!textContent)return;
       const rawFill=node.getAttribute("fill")||"#263044";
       const color=/^#[0-9a-f]{3,8}$/i.test(rawFill)||/^rgba?\([\d\s.,%]+\)$/i.test(rawFill)||/^(black|white|red|blue|green|gray|grey|transparent)$/i.test(rawFill)?rawFill:"#263044";
-      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color,align:"left"});
+      const requestedFont=(node.getAttribute("font-family")||"Arial").replace(/["']/g,"").trim();
+      const fontFamily=["Arial","sans-serif","serif","Georgia","Times New Roman","Verdana","Courier New"].includes(requestedFont)?requestedFont:"Arial";
+      const fontWeight=/^(bold|[6-9]00)$/i.test(node.getAttribute("font-weight")||"")?"bold":"normal";
+      const fontStyle=node.getAttribute("font-style")==="italic"?"italic":"normal";
+      const textAnchor=node.getAttribute("text-anchor");
+      const align:Block["align"]=textAnchor==="middle"?"center":textAnchor==="end"?"right":"left";
+      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color,align,fontFamily,fontWeight,fontStyle});
      }
     });
     if(!imported.length)throw new Error("В SVG нет встроенных изображений или текстовых объектов для переноса.");
@@ -123,7 +129,7 @@ export default function LayoutTool(){
      }
      lines.push(line);
     }
-    return `<text x="${x}" y="${block.y+block.fontSize}" fill="${esc(block.color)}" font-family="Arial,sans-serif" font-size="${block.fontSize}" text-anchor="${anchor}">${lines.map((line,index)=>`<tspan x="${x}" dy="${index===0?0:block.fontSize*1.45}">${esc(line)}</tspan>`).join("")}</text>`;
+    return `<text x="${x}" y="${block.y+block.fontSize}" fill="${esc(block.color)}" font-family="${esc(block.fontFamily||"Arial")}" font-weight="${block.fontWeight||"normal"}" font-style="${block.fontStyle||"normal"}" font-size="${block.fontSize}" text-anchor="${anchor}">${lines.map((line,index)=>`<tspan x="${x}" dy="${index===0?0:block.fontSize*1.45}">${esc(line)}</tspan>`).join("")}</text>`;
    }
    if(block.type==="image"&&block.src){
     const fit=block.imageFit==="contain"?"xMidYMid meet":block.imageFit==="cover"?"xMidYMid slice":"none";
@@ -159,7 +165,7 @@ export default function LayoutTool(){
     if(block.type==="text"){
      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(block.width*2));canvas.height=Math.max(1,Math.ceil(block.height*2));
      const ctx=canvas.getContext("2d");if(!ctx)continue;
-     ctx.scale(2,2);ctx.fillStyle=block.color;ctx.font=` ${block.fontSize}px Arial, sans-serif`;ctx.textBaseline="top";ctx.textAlign=block.align;
+     ctx.scale(2,2);ctx.fillStyle=block.color;ctx.font=`${block.fontStyle==="italic"?"italic ":""}${block.fontWeight==="bold"?"bold ":""}${block.fontSize}px ${block.fontFamily||"Arial"}, sans-serif`;ctx.textBaseline="top";ctx.textAlign=block.align;
      const lines:string[]=[];for(const paragraph of block.text.split(/\r?\n/)){let line="";for(const word of paragraph.split(/\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>Math.max(20,block.width-12)){lines.push(line);line=word}else line=next;}lines.push(line);}
      const lineHeight=block.fontSize*1.45;const anchor=block.align==="center"?block.width/2:block.align==="right"?block.width-6:6;
      lines.forEach((line,index)=>{if(index*lineHeight<block.height)ctx.fillText(line,anchor,index*lineHeight,Math.max(20,block.width-12));});
@@ -201,7 +207,7 @@ export default function LayoutTool(){
     <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} style={pageDimensions()} onPointerMove={moveDrag} onPointerUp={()=>{setDragging(null);setResizing(null)}} onPointerCancel={()=>{setDragging(null);setResizing(null)}}>
      {showGuides&&<div className="layout-guides" aria-hidden="true" style={{"--layout-bleed":`${bleedInset}px`,"--layout-margin":`${marginInset}px`} as React.CSSProperties}><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
-      {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)} style={{height:b.height,objectFit:b.imageFit||"contain"}}/>}
+      {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height,fontFamily:b.fontFamily||"Arial",fontWeight:b.fontWeight||"normal",fontStyle:b.fontStyle||"normal"}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)} style={{height:b.height,objectFit:b.imageFit||"contain"}}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
       {selected===b.id&&<button type="button" className="layout-resize-handle" aria-label="Изменить размер блока" title="Потяните, чтобы изменить размер" onPointerDown={e=>{e.preventDefault();e.stopPropagation();setSelected(b.id);setResizing({id:b.id,startX:e.clientX,startY:e.clientY,width:b.width,height:b.height,ratio:b.width/Math.max(1,b.height)});(e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId)}}/>}
      </div>)}
