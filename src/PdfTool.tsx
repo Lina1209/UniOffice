@@ -78,7 +78,7 @@ export default function PdfTool() {
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
 
-  useEffect(() => { if (!storageReady) return; const file=consumeAssetForEditor("pdf"); if(file){if(/\\.unipdf\\.json$/i.test(file.name))void openProjectFile(file);else void load(file);} }, [storageReady]);
+  useEffect(() => { if (!storageReady) return; const file=consumeAssetForEditor("pdf"); if(file){if(/\.unipdf\.json$/i.test(file.name))void openProjectFile(file);else void load(file);} }, [storageReady]);
 
   useEffect(() => {
     let active = true;
