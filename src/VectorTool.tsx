@@ -215,7 +215,7 @@ export default function VectorTool() {
             const value = Number(node.getAttribute(key));
             return Number.isFinite(value) ? value : fallback;
           };
-          const styleValue=(name:string)=>node.getAttribute(name)||node.getAttribute("style")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(name+":"))?.slice(name.length+1).trim()||"";
+          const styleValue=(name:string)=>{let current:Element|null=node;while(current){const inline=current.getAttribute("style")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(name+":"))?.slice(name.length+1).trim();const value=inline||current.getAttribute(name);if(value)return value;current=current.parentElement;}return "";};
           const colorValue = styleValue("fill") || styleValue("stroke") || "#5266dc";
           const color = /^#[0-9a-f]{3,8}$/i.test(colorValue) ? colorValue : "#5266dc";
           const fillValue=styleValue("fill"),strokeValue=styleValue("stroke");
