@@ -75,7 +75,7 @@ export default function VectorTool() {
         return;
       }
       if (key === "delete" || key === "backspace") {
-        const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+        const ids = Array.from(selectedTransformIds());
         if (ids.length) {
           event.preventDefault();
           setShapes(items => items.filter(shape => !ids.includes(shape.id)));
@@ -630,7 +630,7 @@ export default function VectorTool() {
     }));
   }
   function duplicateSelected() {
-    const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+    const ids = Array.from(selectedTransformIds());
     const sources = shapes.filter(shape => ids.includes(shape.id));
     if (!sources.length) return;
     const idMap = new Map<number, number>();
@@ -660,7 +660,7 @@ export default function VectorTool() {
     setSelectedNode(null);
   }
   function moveLayer(direction: -1 | 1) {
-    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const ids = selectedTransformIds();
     if (!ids.size) return;
     setShapes(items => {
       const next = [...items];
@@ -681,7 +681,7 @@ export default function VectorTool() {
     });
   }
   function moveSelectionToExtreme(direction: "front" | "back") {
-    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const ids = selectedTransformIds();
     if (!ids.size) return;
     setShapes(items => {
       const selectedItems = items.filter(shape => ids.has(shape.id));
@@ -871,7 +871,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={()=>scaleSelection(scalePercent)}>Применить масштаб к выделению</button>
     </div>}
     {selected !== null && <div className="toolbar-line">
-      <button className="tool-btn danger" onClick={() => { const ids = selectedIds.length > 1 ? selectedIds : [selected]; setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedIds.length || 1})</button>
+      <button className="tool-btn danger" onClick={() => { const ids = Array.from(selectedTransformIds()); setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedTransformIds().size})</button>
       <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
       <button className="tool-btn" onClick={duplicateSelected}>Дублировать</button>
       <button className="tool-btn" onClick={() => alignSelected("left")}>По левому краю</button>
