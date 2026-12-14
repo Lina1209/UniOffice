@@ -224,7 +224,7 @@ export default function VectorTool() {
   function addPathNode() {
     if (selected === null) return;
     const shape = shapes.find(item => item.id === selected);
-    if (!shape || shape.kind !== "freehand" || (shape.points?.length || 0) < 2) return;
+    if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) < 2) return;
     const pts = shape.points!;
     let bestIndex = 0, bestDistance = -1;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -240,10 +240,12 @@ export default function VectorTool() {
   function deletePathNode() {
     if (!selectedNode || selectedNode.id !== selected) return;
     const shape = shapes.find(item => item.id === selected);
-    if (!shape || shape.kind !== "freehand" || (shape.points?.length || 0) <= 2) return;
+    if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) <= (shape.kind === "curve" ? 4 : 2)) return;
     updateSelected({ points: shape.points!.filter((_, index) => index !== selectedNode.index) });
     setSelectedNode(null);
   }
+
+  function setNodeMode(index: number, mode: "corner" | "smooth") { if (selected === null) return; const shape = shapes.find(item => item.id === selected); if (!shape || !shape.points || index < 0 || index >= shape.points.length) return; const pts = shape.points.map(p => ({...p})); const current = pts[index]; if (mode === "smooth" && pts.length >= 3) { const prev = pts[Math.max(0,index-1)], next = pts[Math.min(pts.length-1,index+1)]; const dx = next.x-prev.x, dy = next.y-prev.y; const len = Math.hypot(dx,dy)||1; const radius = Math.min(24,len/4); pts[index] = {...current, x:current.x, y:current.y}; (pts[index] as any).smooth = true; (pts[index] as any).handleIn = {x:current.x-dx/len*radius,y:current.y-dy/len*radius}; (pts[index] as any).handleOut = {x:current.x+dx/len*radius,y:current.y+dy/len*radius}; } else { (pts[index] as any).smooth = false; delete (pts[index] as any).handleIn; delete (pts[index] as any).handleOut; } updateSelected({points:pts}); }
 
   function pathData(shape: Shape) {
     const pts = shape.points || [];
