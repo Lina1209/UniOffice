@@ -334,7 +334,7 @@ export default function VectorTool() {
                 const values=tokens.slice(i,i+6).map(Number);i+=6;if(!values.every(Number.isFinite))return undefined;
                 const x0=x,y0=y,c1x=relative?x0+values[0]:values[0],c1y=relative?y0+values[1]:values[1],c2x=relative?x0+values[2]:values[2],c2y=relative?y0+values[3]:values[3],x3=relative?x0+values[4]:values[4],y3=relative?y0+values[5]:values[5];
                 for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*u*x0+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x3,u*u*u*y0+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*y3);}
-                x=x3;y=y3;
+                x=x3;y=y3;lastCubicX=c2x;lastCubicY=c2y;lastSegmentCommand="C";
               } else if(command==="Q"||command==="q"||command==="T"||command==="t"){
                 const smooth=command==="T"||command==="t";const count=smooth?2:4;if(i+count-1>=tokens.length)return undefined;
                 const values=tokens.slice(i,i+count).map(Number);i+=count;if(!values.every(Number.isFinite))return undefined;
@@ -343,7 +343,7 @@ export default function VectorTool() {
                 const controlX=cx,controlY=cy;
                 const x2=smooth?(relative?x0+values[0]:values[0]):(relative?x0+values[2]:values[2]),y2=smooth?(relative?y0+values[1]:values[1]):(relative?y0+values[3]:values[3]);
                 for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*x0+2*u*t*controlX+t*t*x2,u*u*y0+2*u*t*controlY+t*t*y2);}
-                x=x2;y=y2;
+                x=x2;y=y2;lastQuadraticX=controlX;lastQuadraticY=controlY;lastSegmentCommand=smooth?"T":"Q";
               } else if(command==="S"||command==="s"){
                 if(i+3>=tokens.length)return undefined;
                 const values=tokens.slice(i,i+4).map(Number);i+=4;if(!values.every(Number.isFinite))return undefined;
@@ -351,7 +351,7 @@ export default function VectorTool() {
                 const c1x=lastSegmentCommand==="C"||lastSegmentCommand==="S"?2*x0-lastCubicX:x0,c1y=lastSegmentCommand==="C"||lastSegmentCommand==="S"?2*y0-lastCubicY:y0;
                 const c2x=relative?x0+values[0]:values[0],c2y=relative?y0+values[1]:values[1],x3=relative?x0+values[2]:values[2],y3=relative?y0+values[3]:values[3];
                 for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*u*x0+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x3,u*u*u*y0+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*y3);}
-                x=x3;y=y3;
+                x=x3;y=y3;lastCubicX=c2x;lastCubicY=c2y;lastSegmentCommand="S";
               }
             }
           } else return undefined;
