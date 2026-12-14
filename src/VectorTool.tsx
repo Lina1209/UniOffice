@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -420,7 +420,7 @@ export default function VectorTool() {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
           const common = { fill: !isPath && shape.fillEnabled !== false ? (shape.fillColor || shape.color) : "none",
             stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, strokeDasharray: shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined, opacity: shape.opacity ?? .95, strokeLinecap: shape.lineCap || "round", strokeLinejoin: shape.lineJoin || "round" };
-          return <g key={shape.id} onPointerDown={event => {
+          return <g key={shape.id} transform={`rotate(${shape.rotation||0} ${shape.x+shape.w/2} ${shape.y+shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation();
             if (event.shiftKey) {
@@ -480,6 +480,7 @@ export default function VectorTool() {
       <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
       <label className="tool-hint">Ширина <input className="tool-input" type="number" min="1" value={Math.round(shapes.find(shape => shape.id === selected)?.w ?? 1)} onChange={e => updateSelected({w:Math.max(1,Number(e.target.value))})}/></label>
       <label className="tool-hint">Высота <input className="tool-input" type="number" min="1" value={Math.round(shapes.find(shape => shape.id === selected)?.h ?? 1)} onChange={e => updateSelected({h:Math.max(1,Number(e.target.value))})}/></label>
+      <label className="tool-hint">Поворот (°) <input className="tool-input" type="number" min="-360" max="360" value={Math.round(shapes.find(shape => shape.id === selected)?.rotation||0)} onChange={e=>updateSelected({rotation:Math.max(-360,Math.min(360,Number(e.target.value)||0))})}/></label>
     </div>}
   </div>;
 }
