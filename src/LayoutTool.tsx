@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
+import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
@@ -56,7 +57,7 @@ export default function LayoutTool(){
  }
  async function exportPdf(){window.print()}
  return <div className="tool-wrap">
-  <div className="toolbar-line">
+  <AIAssistant module="layout" context={"Проект: "+projectTitle+"\nТекущая страница: "+page+" из "+pageCount+"\nОбъекты:\n"+blocks.filter(b=>b.page===page).map(b=>b.type+": "+b.text).join("\n")} onApply={action=>{if(action.type==="add_text_block"&&typeof action.text==="string"){const id=Date.now();setBlocks(current=>[...current,{id,type:"text",text:action.text!,x:54,y:Math.min(650,180+blocks.filter(b=>b.page===page).length*24),width:450,height:120,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id);}}}/>\n  <div className="toolbar-line">
    <button className="tool-btn primary" onClick={addText}>＋ Текстовый блок</button>
    <button className="tool-btn" onClick={()=>imageInput.current?.click()}>＋ Изображение</button>
    <input ref={imageInput} hidden type="file" accept="image/*" onChange={e=>{addImage(e.target.files?.[0]);e.currentTarget.value=""}}/>
