@@ -474,6 +474,19 @@ export default function VectorTool() {
     const groups = new Set(shapes.filter(shape => initial.includes(shape.id) && shape.groupId).map(shape => shape.groupId));
     return new Set(shapes.filter(shape => initial.includes(shape.id) || (shape.groupId && groups.has(shape.groupId))).map(shape => shape.id));
   }
+  function applyExistingShapeTransform(shape: Shape, point: {x:number;y:number}) {
+    const cx = shape.x + shape.w / 2;
+    const cy = shape.y + shape.h / 2;
+    let x = point.x - cx;
+    let y = point.y - cy;
+    if (shape.flipX) x = -x;
+    if (shape.flipY) y = -y;
+    const angle = (shape.rotation || 0) * Math.PI / 180;
+    return {
+      x: cx + x * Math.cos(angle) - y * Math.sin(angle),
+      y: cy + x * Math.sin(angle) + y * Math.cos(angle)
+    };
+  }
   function selectionBounds(targets: Shape[]) {
     const bounds = targets.map(shape => {
       const points = shape.points || [];
@@ -529,11 +542,14 @@ export default function VectorTool() {
       const isPath = (shape.kind === "curve" || shape.kind === "freehand") && !!shape.points?.length;
       if (isPath) return {
         ...shape,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
         points: shape.points!.map(point => ({
           ...point,
-          ...rotatePoint(point),
-          handleIn: point.handleIn ? rotatePoint(point.handleIn) : undefined,
-          handleOut: point.handleOut ? rotatePoint(point.handleOut) : undefined
+          ...rotatePoint(applyExistingShapeTransform(shape, point)),
+          handleIn: point.handleIn ? rotatePoint(applyExistingShapeTransform(shape, point.handleIn)) : undefined,
+          handleOut: point.handleOut ? rotatePoint(applyExistingShapeTransform(shape, point.handleOut)) : undefined
         }))
       };
       const center = rotatePoint({x:shape.x + shape.w / 2,y:shape.y + shape.h / 2});
@@ -561,11 +577,14 @@ export default function VectorTool() {
       const isPath = (shape.kind === "curve" || shape.kind === "freehand") && !!shape.points?.length;
       if (isPath) return {
         ...shape,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
         points: shape.points!.map(point => ({
           ...point,
-          ...mirrorPoint(point),
-          handleIn: point.handleIn ? mirrorPoint(point.handleIn) : undefined,
-          handleOut: point.handleOut ? mirrorPoint(point.handleOut) : undefined
+          ...mirrorPoint(applyExistingShapeTransform(shape, point)),
+          handleIn: point.handleIn ? mirrorPoint(applyExistingShapeTransform(shape, point.handleIn)) : undefined,
+          handleOut: point.handleOut ? mirrorPoint(applyExistingShapeTransform(shape, point.handleOut)) : undefined
         }))
       };
       const objectCenter = mirrorPoint({x:shape.x + shape.w / 2,y:shape.y + shape.h / 2});
@@ -599,11 +618,12 @@ export default function VectorTool() {
         y: position.y,
         w: Math.max(1, shape.w * factor),
         h: Math.max(1, shape.h * factor),
+        ...(shape.kind === "curve" || shape.kind === "freehand" ? {rotation:0,flipX:false,flipY:false} : {}),
         points: shape.points?.map(point => ({
           ...point,
-          ...scalePoint(point),
-          handleIn: point.handleIn ? scalePoint(point.handleIn) : undefined,
-          handleOut: point.handleOut ? scalePoint(point.handleOut) : undefined
+          ...scalePoint((shape.kind === "curve" || shape.kind === "freehand") ? applyExistingShapeTransform(shape, point) : point),
+          handleIn: point.handleIn ? scalePoint((shape.kind === "curve" || shape.kind === "freehand") ? applyExistingShapeTransform(shape, point.handleIn) : point.handleIn) : undefined,
+          handleOut: point.handleOut ? scalePoint((shape.kind === "curve" || shape.kind === "freehand") ? applyExistingShapeTransform(shape, point.handleOut) : point.handleOut) : undefined
         })),
         strokeWidth: shape.strokeWidth === undefined ? undefined : Math.max(0.25, shape.strokeWidth * factor)
       };
