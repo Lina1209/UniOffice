@@ -3,6 +3,8 @@ import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
+import { consumeAssetForEditor } from "./assetHandoff";
+import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -74,6 +76,8 @@ export default function PdfTool() {
     }, 700);
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
+
+  useEffect(() => { if (!storageReady) return; const file=consumeAssetForEditor("pdf"); if(file) void load(file); }, [storageReady]);
 
   useEffect(() => {
     let active = true;
@@ -256,6 +260,12 @@ export default function PdfTool() {
     })();
     return () => { active = false; };
   }, [bytes, pages]);
+
+  async function saveCurrentPdfToLibrary() {
+    if(!bytes)return;
+    try{await saveBlobToSharedLibrary(new Blob([bytes.slice().buffer as ArrayBuffer],{type:"application/pdf"}),fileName||"document.pdf");setNote("PDF добавлен в общую библиотеку.");}
+    catch(error){setNote(error instanceof Error?error.message:"Не удалось добавить PDF в библиотеку.");}
+  }
 
   async function save(data: Uint8Array, name: string) {
     const blob = new Blob([data as BlobPart], { type: "application/pdf" });
@@ -548,6 +558,7 @@ export default function PdfTool() {
       <div className="toolbar-line">
         <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
+        <button className="tool-btn" onClick={()=>void saveCurrentPdfToLibrary()} disabled={!bytes||busy}>В общую библиотеку</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
       <div className="pdf-search-bar">
