@@ -8,7 +8,7 @@ const MODELS: Record<Provider,string> = {
 const ALLOWED: Record<string,string[]> = {
   writer: ["replace_document_text"],
   layout: ["add_text_block"],
-  vector: ["add_text_object"],
+  vector: ["add_text_object","add_vector_shape","set_vector_style"],
   photo: ["add_text_layer","set_photo_adjustments"],
   pdf: ["add_pdf_note"]
 };
@@ -21,7 +21,7 @@ function systemPrompt(module: string, context: string) {
 Разрешённые действия для этого модуля: ${(ALLOWED[module]||[]).join(", ")||"нет"}.
 writer: replace_document_text принимает text — полный новый текст документа, только обычный текст с абзацами.
 layout: add_text_block принимает text — новый текстовый блок на текущую страницу.
-vector: add_text_object принимает text — надпись на векторном холсте.
+vector: add_text_object принимает text — надпись на векторном холсте. add_vector_shape принимает kind (rect, ellipse, line, text), x, y, w, h, color и необязательный text. set_vector_style принимает fillColor, strokeColor, strokeWidth (0..100), opacity (0..1), fillEnabled и strokeEnabled.
 photo: add_text_layer принимает text; set_photo_adjustments принимает brightness, contrast, saturation, grayscale (каждое число 0..200).
 pdf: add_pdf_note принимает text — заметка к текущей странице.
 Создавай action только если пользователь явно просит выполнить изменение/вставку/создание или применить настройки. Иначе action=null. Не утверждай, что уже изменил документ: действие будет применено только после нажатия пользователем кнопки «Применить».
@@ -86,6 +86,37 @@ export default async function handler(req: any, res: any) {
               if (!Number.isFinite(value) || value < 0 || value > 200) continue;
               safe[field] = value;
             }
+          }
+          if (Object.keys(safe).length) action = {type:candidate.type,...safe};
+        } else if (candidate.type === "add_vector_shape") {
+          const kinds = ["rect","ellipse","line","text"];
+          const color = typeof candidate.color === "string" && /^#[0-9a-f]{6}$/i.test(candidate.color) ? candidate.color : "#5266dc";
+          const numeric = (field: string, fallback: number, min: number, max: number) => {
+            const value = candidate[field] === undefined ? fallback : Number(candidate[field]);
+            return Number.isFinite(value) ? Math.max(min,Math.min(max,value)) : fallback;
+          };
+          if (kinds.includes(candidate.kind)) action = {
+            type:candidate.type,kind:candidate.kind,
+            x:numeric("x",80,-10000,10000),y:numeric("y",80,-10000,10000),
+            w:numeric("w",candidate.kind==="line"?160:180,1,5000),
+            h:numeric("h",100,1,5000),color,
+            ...(typeof candidate.text === "string" ? {text:candidate.text.slice(0,5000)} : {})
+          };
+        } else if (candidate.type === "set_vector_style") {
+          const safe: Record<string,any> = {};
+          for (const field of ["fillColor","strokeColor"]) {
+            if (typeof candidate[field] === "string" && /^#[0-9a-f]{6}$/i.test(candidate[field])) safe[field] = candidate[field];
+          }
+          if (candidate.strokeWidth !== undefined) {
+            const value = Number(candidate.strokeWidth);
+            if (Number.isFinite(value) && value >= 0 && value <= 100) safe.strokeWidth = value;
+          }
+          if (candidate.opacity !== undefined) {
+            const value = Number(candidate.opacity);
+            if (Number.isFinite(value) && value >= 0 && value <= 1) safe.opacity = value;
+          }
+          for (const field of ["fillEnabled","strokeEnabled"]) {
+            if (typeof candidate[field] === "boolean") safe[field] = candidate[field];
           }
           if (Object.keys(safe).length) action = {type:candidate.type,...safe};
         } else if (typeof candidate.text === "string" && candidate.text.trim()) {
