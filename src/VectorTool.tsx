@@ -27,7 +27,7 @@ export default function VectorTool() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectedNode, setSelectedNode] = useState<{ id: number; index: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
+  const drag = useRef<{ id: number; dx: number; dy: number; ids: number[] } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number; handle?: "in" | "out" } | null>(null);
   const drawing = useRef<number | null>(null);
   const history = useRef<Shape[][]>([[]]);
@@ -406,7 +406,7 @@ export default function VectorTool() {
       const moving = shapes.find(shape => shape.id === drag.current!.id);
       const dx = p.x - drag.current!.dx - (moving?.x ?? 0);
       const dy = p.y - drag.current!.dy - (moving?.y ?? 0);
-      const movingIds = moving?.groupId ? shapes.filter(shape => shape.groupId === moving.groupId).map(shape => shape.id) : [drag.current.id];
+      const movingIds = drag.current.ids;
       setShapes(items => items.map(shape => movingIds.includes(shape.id)
         ? { ...shape, x: shape.x + dx, y: shape.y + dy, points: shape.points?.map(point => ({ x: point.x + dx, y: point.y + dy })) } : shape));
     }
@@ -561,15 +561,26 @@ export default function VectorTool() {
           return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation();
+            let activeIds: number[];
             if (event.shiftKey) {
-              setSelectedIds(ids => ids.includes(shape.id) ? ids.filter(id => id !== shape.id) : [...ids, shape.id]);
+              activeIds = selectedIds.includes(shape.id)
+                ? selectedIds.filter(id => id !== shape.id)
+                : [...selectedIds, shape.id];
+              setSelectedIds(activeIds);
               setSelected(shape.id);
             } else {
+              activeIds = selectedIds.length > 1 && selectedIds.includes(shape.id)
+                ? selectedIds
+                : [shape.id];
               setSelected(shape.id);
-              setSelectedIds([shape.id]);
+              setSelectedIds(activeIds);
             }
             const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
-            drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y };
+            const groupIds = shape.groupId
+              ? shapes.filter(item => item.groupId === shape.groupId).map(item => item.id)
+              : activeIds;
+            const movingIds = Array.from(new Set([...groupIds, ...activeIds])).filter(id => shapes.some(item => item.id === id));
+            drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y, ids: movingIds };
           }} style={{ cursor: "move" }}>
             {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
               : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
