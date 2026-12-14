@@ -83,7 +83,7 @@ export default function LayoutTool(){
   <div className="layout-editor">
    <div className="layout-canvas-area">
     <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)}>
-     {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>
+     {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
       {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
