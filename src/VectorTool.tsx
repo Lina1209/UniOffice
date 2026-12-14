@@ -224,11 +224,20 @@ export default function VectorTool() {
   function updateNodeHandle(id: number, index: number, handle: "in" | "out", point: Point) {
     setShapes(items => items.map(shape => {
       if (shape.id !== id || !shape.points?.[index]) return shape;
-      const points = shape.points.map((item, i) => i === index ? { ...item, [handle === "in" ? "handleIn" : "handleOut"]: point, smooth: true } : item);
+      const anchor = shape.points[index];
+      const oppositeKey = handle === "in" ? "handleOut" : "handleIn";
+      const opposite = anchor[oppositeKey];
+      const patch: Partial<Point> = { [handle === "in" ? "handleIn" : "handleOut"]: point };
+      if (anchor.smooth && opposite) {
+        const dx = point.x - anchor.x, dy = point.y - anchor.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const oppositeLength = Math.hypot(opposite.x - anchor.x, opposite.y - anchor.y);
+        patch[oppositeKey] = { x: anchor.x - dx / length * oppositeLength, y: anchor.y - dy / length * oppositeLength };
+      }
+      const points = shape.points.map((item, i) => i === index ? { ...item, ...patch } : item);
       return { ...shape, points };
     }));
   }
-
   function addPathNode() {
     if (selected === null) return;
     const shape = shapes.find(item => item.id === selected);
@@ -308,7 +317,18 @@ export default function VectorTool() {
         handleOut: { x: current.x + tangent.x * radius, y: current.y + tangent.y * radius }
       };
     } else {
-      pts[index] = { ...current, smooth: false, handleIn: undefined, handleOut: undefined };
+      const previous = pts[Math.max(0, index - 1)];
+      const next = pts[Math.min(pts.length - 1, index + 1)];
+      const dx = next.x - previous.x, dy = next.y - previous.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const radius = Math.max(8, Math.min(48, length / 4));
+      const tangent = { x: dx / length, y: dy / length };
+      pts[index] = {
+        ...current,
+        smooth: false,
+        handleIn: { x: current.x - tangent.x * radius, y: current.y - tangent.y * radius },
+        handleOut: { x: current.x + tangent.x * radius, y: current.y + tangent.y * radius }
+      };
     }
     updateSelected({ points: pts });
   }
@@ -321,7 +341,7 @@ export default function VectorTool() {
       const count = shape.closed ? pts.length : pts.length - 1;
       for (let i = 0; i < count; i++) {
         const from = pts[i], to = pts[(i + 1) % pts.length];
-        if (from.smooth || to.smooth) {
+        if (from.smooth || to.smooth || from.handleOut || to.handleIn) {
           const c1 = from.handleOut || from, c2 = to.handleIn || to;
           path += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}`;
         } else path += ` L ${to.x} ${to.y}`;
@@ -334,7 +354,7 @@ export default function VectorTool() {
       let path = `M ${start.x} ${start.y} C ${firstControl.x} ${firstControl.y}, ${secondControl.x} ${secondControl.y}, ${end.x} ${end.y}`;
       let previous = end;
       for (const point of pts.slice(4)) {
-        if (previous.smooth || point.smooth) {
+        if (previous.smooth || point.smooth || previous.handleOut || point.handleIn) {
           const c1 = previous.handleOut || previous, c2 = point.handleIn || point;
           path += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${point.x} ${point.y}`;
         } else path += ` L ${point.x} ${point.y}`;
@@ -546,7 +566,7 @@ export default function VectorTool() {
               : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"}>{shape.text}</text>
               : <path d={pathData(shape)} fill="none" stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"} />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
-              {shape.points?.map((point, index) => point.smooth ? <g key={`handles-${index}`}>
+              {shape.points?.map((point, index) => (point.smooth || point.handleIn || point.handleOut) ? <g key={`handles-${index}`}>
                 {point.handleIn && <><line x1={point.x} y1={point.y} x2={point.handleIn.x} y2={point.handleIn.y} stroke="#16a34a" strokeDasharray="3 3"/><circle className="vector-handle" cx={point.handleIn.x} cy={point.handleIn.y} r="5" fill="#fff" stroke="#16a34a" strokeWidth="2" style={{cursor:"crosshair"}} onPointerDown={event=>{event.stopPropagation();setSelected(shape.id);setSelectedNode({id:shape.id,index});nodeDrag.current={id:shape.id,index,handle:"in"};svg.current?.setPointerCapture(event.pointerId);}}/></>}
                 {point.handleOut && <><line x1={point.x} y1={point.y} x2={point.handleOut.x} y2={point.handleOut.y} stroke="#16a34a" strokeDasharray="3 3"/><circle className="vector-handle" cx={point.handleOut.x} cy={point.handleOut.y} r="5" fill="#fff" stroke="#16a34a" strokeWidth="2" style={{cursor:"crosshair"}} onPointerDown={event=>{event.stopPropagation();setSelected(shape.id);setSelectedNode({id:shape.id,index});nodeDrag.current={id:shape.id,index,handle:"out"};svg.current?.setPointerCapture(event.pointerId);}}/></>}
               </g> : null)}
