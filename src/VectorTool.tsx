@@ -866,8 +866,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={()=>transformSelectionRotation(-15)}>Повернуть все −15°</button>
       <button className="tool-btn" onClick={()=>transformSelectionRotation(15)}>Повернуть все +15°</button>
       <label className="tool-hint">Масштаб группы, % <input className="tool-input" type="number" min="10" max="400" step="5" value={scalePercent} onChange={e=>setScalePercent(Math.max(10,Math.min(400,Number(e.target.value)||10)))}/></label>
-      <button className="tool-btn" onClick={()=>scaleSelection(scalePercent)}>Применить масштаб ко всем</button>
-      <button className="tool-btn" onClick={()=>{setScalePercent(100);scaleSelection(100);}}>Масштаб 100%</button>
+      <button className="tool-btn" onClick={()=>scaleSelection(scalePercent)}>Применить масштаб к выделению</button>
     </div>}
     {selected !== null && <div className="toolbar-line">
       <button className="tool-btn danger" onClick={() => { const ids = selectedIds.length > 1 ? selectedIds : [selected]; setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedIds.length || 1})</button>
