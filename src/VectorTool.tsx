@@ -235,14 +235,15 @@ export default function VectorTool() {
     if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) < 2) return;
     const pts = shape.points!;
     if (shape.kind === "curve" && !shape.curveNodes && pts.length >= 4) {
-      const start: Point = { ...pts[0], smooth: true, handleOut: { ...pts[1] } };
-      const end: Point = { ...pts[3], smooth: true, handleIn: { ...pts[2] } };
-      const dx = end.x - start.x, dy = end.y - start.y;
-      const added: Point = { x: end.x + dx * 0.45, y: end.y + dy * 0.45, smooth: true,
-        handleIn: { x: end.x + dx * 0.15, y: end.y + dy * 0.15 },
-        handleOut: { x: end.x + dx * 0.75, y: end.y + dy * 0.75 } };
-      updateSelected({ points: [start, end, added], curveNodes: true });
-      setSelectedNode({ id: shape.id, index: 2 });
+      const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+      const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      const p01 = midpoint(p0, p1), p12 = midpoint(p1, p2), p23 = midpoint(p2, p3);
+      const p012 = midpoint(p01, p12), p123 = midpoint(p12, p23), anchor = midpoint(p012, p123);
+      const start: Point = { ...p0, smooth: true, handleOut: p01 };
+      const inserted: Point = { ...anchor, smooth: true, handleIn: p012, handleOut: p123 };
+      const end: Point = { ...p3, smooth: true, handleIn: p23 };
+      updateSelected({ points: [start, inserted, end], curveNodes: true });
+      setSelectedNode({ id: shape.id, index: 1 });
       return;
     }
     if (shape.kind === "curve" && shape.curveNodes) {
@@ -255,15 +256,15 @@ export default function VectorTool() {
       }
       const next = (bestIndex + 1) % pts.length;
       const first = pts[bestIndex], second = pts[next];
-      const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
-      const dx = second.x - first.x, dy = second.y - first.y;
-      const length = Math.hypot(dx, dy) || 1, radius = Math.min(32, length / 4);
-      const tangent = { x: dx / length, y: dy / length };
-      const inserted: Point = { ...midpoint, smooth: true,
-        handleIn: { x: midpoint.x - tangent.x * radius, y: midpoint.y - tangent.y * radius },
-        handleOut: { x: midpoint.x + tangent.x * radius, y: midpoint.y + tangent.y * radius } };
+      const p0 = first, p1 = first.handleOut || first, p2 = second.handleIn || second, p3 = second;
+      const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      const p01 = midpoint(p0, p1), p12 = midpoint(p1, p2), p23 = midpoint(p2, p3);
+      const p012 = midpoint(p01, p12), p123 = midpoint(p12, p23), anchor = midpoint(p012, p123);
+      const updated = pts.map((point, index) => index === bestIndex ? { ...point, smooth: true, handleOut: p01 } : index === next ? { ...point, smooth: true, handleIn: p23 } : point);
+      const inserted: Point = { ...anchor, smooth: true, handleIn: p012, handleOut: p123 };
       const index = bestIndex + 1;
-      updateSelected({ points: [...pts.slice(0, index), inserted, ...pts.slice(index)] });
+      updated.splice(index, 0, inserted);
+      updateSelected({ points: updated });
       setSelectedNode({ id: shape.id, index });
       return;
     }
