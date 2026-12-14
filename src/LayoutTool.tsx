@@ -89,7 +89,7 @@ export default function LayoutTool(){
      safeRoot.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video,style").forEach(element=>{
       if(element.localName!=="style" || /@import|url\(\s*https?:/i.test(element.textContent||""))element.remove();
      });
-     Array.from(safeRoot.querySelectorAll("*")).forEach(element=>{
+     Array.from([safeRoot,...Array.from(safeRoot.querySelectorAll("*"))]).forEach(element=>{
       Array.from(element.attributes).forEach(attribute=>{
        const name=attribute.name.toLowerCase(),value=attribute.value.trim();
        if(name.startsWith("on")){element.removeAttribute(attribute.name);return;}
