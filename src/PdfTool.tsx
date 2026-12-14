@@ -27,8 +27,9 @@ export default function PdfTool() {
   const [pageRange, setPageRange] = useState("1");
   const [signatureReady, setSignatureReady] = useState(false);
   const [signatureMode, setSignatureMode] = useState(false);
-  const [formMode, setFormMode] = useState<"none" | "text" | "checkbox">("none");
+  const [formMode, setFormMode] = useState<"none" | "text" | "checkbox" | "dropdown" | "optionlist">("none");
   const [formFieldName, setFormFieldName] = useState("text_field");
+  const [formFieldOptions, setFormFieldOptions] = useState("Вариант 1, Вариант 2, Вариант 3");
   const [existingFormFields, setExistingFormFields] = useState<Array<{name:string;kind:string;value:string|boolean;options:string[];required:boolean;readOnly:boolean;maxLength:number|null;multiline:boolean}>>([]);
   const [formValues, setFormValues] = useState<Record<string,string|boolean>>({});
   const signatureCanvas = useRef<HTMLCanvasElement>(null);
@@ -432,6 +433,15 @@ export default function PdfTool() {
         const field = doc.getForm().createCheckBox(name);
         field.addToPage(target, { x: Math.max(4, Math.min(width - 24, x)), y: Math.max(4, Math.min(height - 24, y)), width: 18, height: 18, borderWidth: 1 });
         setNote("Интерактивный флажок создан: " + name);
+      } else if (formMode === "dropdown" || formMode === "optionlist") {
+        const options = [...new Set(formFieldOptions.split(/[,;]/).map(value => value.trim()).filter(Boolean))].slice(0, 100);
+        if (options.length < 2) throw new Error("Для списка укажите не менее двух вариантов через запятую.");
+        const name = (formFieldName.trim() || "choice_field").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 60) + "_" + Date.now().toString(36);
+        const form = doc.getForm();
+        const field = formMode === "dropdown" ? form.createDropdown(name) : form.createOptionList(name);
+        field.addOptions(options);
+        field.addToPage(target, { x: Math.max(4, Math.min(width - 184, x)), y: Math.max(4, Math.min(height - 64, y)), width: Math.min(180, width - 8), height: 52, borderWidth: 1 });
+        setNote((formMode === "dropdown" ? "Выпадающий список" : "Список вариантов") + " создан: " + name);
       } else if (signatureMode) {
         const pad = signatureCanvas.current;
         if (!pad || !signatureReady) throw new Error("Сначала нарисуйте подпись.");
@@ -511,6 +521,9 @@ export default function PdfTool() {
         <input aria-label="Основа имени текстового поля" value={formFieldName} onChange={e=>setFormFieldName(e.target.value)} placeholder="Имя поля" style={{width:150}} />
         <button className={"tool-btn "+(formMode==="text"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="text"?"none":"text");setAnnotationMode("none");setSignatureMode(false);}}>＋ Текстовое поле</button>
         <button className={"tool-btn "+(formMode==="checkbox"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="checkbox"?"none":"checkbox");setAnnotationMode("none");setSignatureMode(false);}}>＋ Флажок</button>
+        <button className={"tool-btn "+(formMode==="dropdown"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="dropdown"?"none":"dropdown");setAnnotationMode("none");setSignatureMode(false);}}>＋ Выпадающий список</button>
+        <button className={"tool-btn "+(formMode==="optionlist"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="optionlist"?"none":"optionlist");setAnnotationMode("none");setSignatureMode(false);}}>＋ Список вариантов</button>
+        {(formMode==="dropdown"||formMode==="optionlist")&&<input aria-label="Варианты поля PDF" value={formFieldOptions} onChange={e=>setFormFieldOptions(e.target.value)} placeholder="Варианты через запятую" style={{minWidth:240}}/>}
         {formMode!=="none"&&<span className="tool-hint">Нажмите на странице, чтобы разместить интерактивное поле формы.</span>}
       </div>
       <div className="toolbar-line">
