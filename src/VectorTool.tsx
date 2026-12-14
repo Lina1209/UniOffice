@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
+import AIAssistant from "./AIAssistant";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 
@@ -386,7 +387,7 @@ export default function VectorTool() {
   }
 
 
-  return <div className="tool-wrap">
+  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>selectedIds.includes(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{if(action.type==="add_text_object"&&typeof action.text==="string"){const id=Date.now();setShapes(current=>[...current,{id,kind:"text",x:80,y:80,w:300,h:70,color,fillColor:"transparent",fillEnabled:false,strokeEnabled:false,text:action.text!,opacity:1,strokeWidth:1}]);setSelected(id);setSelectedIds([id]);}}}/>
     <div className="toolbar-line">
       <select className="tool-select" value={tool} onChange={e => setTool(e.target.value as Shape["kind"])}>
         <option value="rect">Прямоугольник</option><option value="ellipse">Эллипс</option>
