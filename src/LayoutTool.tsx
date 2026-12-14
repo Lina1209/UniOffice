@@ -55,6 +55,10 @@ export default function LayoutTool(){
   const copy={...active,id:Date.now(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
   setBlocks(current=>[...current,copy]);setSelected(copy.id);
  }
+ function changeStack(direction:"forward"|"backward"){
+  if(!active||active.page!==page)return;
+  setBlocks(current=>{const indices=current.map((b,i)=>b.page===page?i:-1).filter(i=>i>=0);const index=indices.indexOf(current.findIndex(b=>b.id===active.id));const next=index+(direction==="forward"?1:-1);if(index<0||next<0||next>=indices.length)return current;const copy=[...current];const a=indices[index],b=indices[next];[copy[a],copy[b]]=[copy[b],copy[a]];return copy});
+ }
  async function exportPdf(){window.print()}
  return <div className="tool-wrap">
   <AIAssistant module="layout" context={"Проект: "+projectTitle+"\nТекущая страница: "+page+" из "+pageCount+"\nОбъекты:\n"+blocks.filter(b=>b.page===page).map(b=>b.type+": "+b.text).join("\n")} onApply={action=>{if(action.type==="add_text_block"&&typeof action.text==="string"){const id=Date.now();setBlocks(current=>[...current,{id,type:"text",text:action.text!,x:54,y:Math.min(650,180+blocks.filter(b=>b.page===page).length*24),width:450,height:120,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id);}}}/>\n  <div className="toolbar-line">
@@ -91,6 +95,7 @@ export default function LayoutTool(){
     {active&&active.page===page?<div className="layout-properties">
      <b>Выбранный блок</b>
      <button className="tool-btn" onClick={duplicateSelectedBlock}>Дублировать блок</button>
+     <button className="tool-btn" onClick={()=>changeStack("backward")}>На задний план</button><button className="tool-btn" onClick={()=>changeStack("forward")}>На передний план</button>
      {active.type==="text"?<>
       <label>Размер шрифта<input type="number" min="8" max="96" value={active.fontSize} onChange={e=>patch(active.id,{fontSize:Math.max(8,Math.min(96,Number(e.target.value)||8))})}/></label>
       <label>Цвет текста<input type="color" value={active.color} onChange={e=>patch(active.id,{color:e.target.value})}/></label>
