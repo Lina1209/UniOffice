@@ -5,6 +5,7 @@ import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
+import { saveInterchangePackageToLibrary } from "./interchange";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -147,6 +148,7 @@ export default function PdfTool() {
   }
 
   async function saveCurrentProject() { if(!bytes)return; try { await saveLocalProject("unipdf:current",{format:"unipdf-project-v1",bytes:bytes.slice(),fileName,page,notes,updatedAt:new Date().toISOString()});setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
+  async function saveInterchangeToLibrary() { if(!bytes)return; try { let binary=""; for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); await saveInterchangePackageToLibrary("pdf",fileName,{format:"unipdf-project-v1",fileName,page,notes,pdfBase64:btoa(binary)});setNote("Пакет UniOffice сохранён в библиотеку."); } catch(error){setNote(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");} }
   async function saveProjectFile() {
     if (!bytes) return;
     let binary = "";
@@ -558,7 +560,7 @@ export default function PdfTool() {
       <div className="toolbar-line">
         <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
-        <button className="tool-btn" onClick={()=>void saveCurrentPdfToLibrary()} disabled={!bytes||busy}>В общую библиотеку</button>
+        <button className="tool-btn" onClick={()=>void saveCurrentPdfToLibrary()} disabled={!bytes||busy}>В общую библиотеку</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
       <div className="pdf-search-bar">
