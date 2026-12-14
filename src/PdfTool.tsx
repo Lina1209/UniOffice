@@ -88,7 +88,8 @@ export default function PdfTool() {
           let options: string[] = [];
           let multiselect = false;
           const required = typeof field.isRequired === "function" ? field.isRequired() : false;
-          const readOnly = typeof field.isReadOnly === "function" ? field.isReadOnly() : false;
+          const supported = ["PDFTextField","PDFCheckBox","PDFDropdown","PDFOptionList","PDFRadioGroup"].includes(kind);
+          const readOnly = (typeof field.isReadOnly === "function" ? field.isReadOnly() : false) || !supported;
           const maxLength = typeof field.getMaxLength === "function" ? field.getMaxLength() : null;
           const multiline = typeof field.isMultiline === "function" ? field.isMultiline() : false;
           if (kind === "PDFCheckBox") value = field.isChecked();
