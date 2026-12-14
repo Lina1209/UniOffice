@@ -59,6 +59,7 @@ export default function PdfTool() {
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
 
+  async function saveCurrentProject() { if(!bytes)return; try { await saveLocalProject("unipdf:current",{format:"unipdf-project-v1",bytes:bytes.slice(),fileName,page,notes,updatedAt:new Date().toISOString()});setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProjectFile() {
     if (!bytes) return;
     let binary = "";
@@ -208,7 +209,7 @@ export default function PdfTool() {
     </div>
     {bytes ? <>
       <div className="toolbar-line">
-        <button className="tool-btn" onClick={saveProjectFile}>Сохранить как…</button>
+        <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
