@@ -191,6 +191,7 @@ export default function PhotoTool() {
           refreshLayerHistory(value => value + 1);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
           setPolygonSelection(Array.isArray(saved.polygonSelection) && saved.polygonSelection.length >= 3 && saved.polygonSelection.length <= 20000 && saved.polygonSelection.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? saved.polygonSelection : []);
+          setPolygonSelectionInverted(saved.polygonSelectionInverted === true);
           const a = saved.adjustments || {};
           setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
           setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
@@ -212,7 +213,7 @@ export default function PhotoTool() {
       saveLocalProject("uniphoto:current", {
         format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes, redoStrokes,
         history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
-        adjustments: { brightness, contrast, saturate, gray, rotate }, selection, polygonSelection
+        adjustments: { brightness, contrast, saturate, gray, rotate }, selection, polygonSelection, polygonSelectionInverted
       }).then(() => setSaveStatus("Автосохранено"))
         .catch(() => setSaveStatus("Не удалось автосохранить проект"));
     }, 800);
@@ -532,7 +533,7 @@ export default function PhotoTool() {
     }
     if (tool === "eraser" && selected?.locked) return;
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); setPolygonSelection([]); return; }
-    if (tool === "lasso") { activeStroke.current = "lasso"; setPolygonSelection([point]); setSelection(null); return; }
+    if (tool === "lasso") { activeStroke.current = "lasso"; setPolygonSelection([point]); setPolygonSelectionInverted(false); setSelection(null); return; }
     const id = makeId(); activeStroke.current = id;
     pushDocumentHistory();
     setRedoStrokes([]);
@@ -565,7 +566,7 @@ export default function PhotoTool() {
   }
   function stopDrawing() { if (activeStroke.current === "lasso" && polygonSelection.length < 3) setPolygonSelection([]); activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
-  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection, polygonSelection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
+  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection, polygonSelection, polygonSelectionInverted }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
@@ -573,7 +574,7 @@ export default function PhotoTool() {
       layers, strokes, redoStrokes,
       history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
       adjustments: { brightness, contrast, saturate, gray, rotate },
-      selection, polygonSelection
+      selection, polygonSelection, polygonSelectionInverted
     };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
     await saveFileAs(blob, "uniphoto-project.uniphoto.json");
@@ -623,6 +624,7 @@ export default function PhotoTool() {
         refreshLayerHistory(value => value + 1);
         setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
         setPolygonSelection(Array.isArray(project.polygonSelection) && project.polygonSelection.length >= 3 && project.polygonSelection.length <= 20000 && project.polygonSelection.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? project.polygonSelection : []);
+        setPolygonSelectionInverted(project.polygonSelectionInverted === true);
         const a = project.adjustments || {};
         setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
         setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
@@ -694,7 +696,7 @@ export default function PhotoTool() {
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("resize")}>Изменить размер</button>
-      <button className="tool-btn primary" disabled={!base || (!selection && polygonSelection.length < 3) || (!!selection && (selection.width < 2 || selection.height < 2))} onClick={cropToSelection}>Обрезать по выделению</button>
+      <button className="tool-btn primary" disabled={!base || polygonSelectionInverted || (!selection && polygonSelection.length < 3) || (!!selection && (selection.width < 2 || selection.height < 2))} onClick={cropToSelection}>Обрезать по выделению</button>
       <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
