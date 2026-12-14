@@ -27,6 +27,8 @@ export default function PdfTool() {
   const [pageRange, setPageRange] = useState("1");
   const [signatureReady, setSignatureReady] = useState(false);
   const [signatureMode, setSignatureMode] = useState(false);
+  const [formMode, setFormMode] = useState<"none" | "text" | "checkbox">("none");
+  const [formFieldName, setFormFieldName] = useState("text_field");
   const signatureCanvas = useRef<HTMLCanvasElement>(null);
   const signatureDrawing = useRef(false);
   const signatureLastPoint = useRef<{x:number;y:number}|null>(null);
@@ -340,7 +342,7 @@ export default function PdfTool() {
   }
 
   async function placePdfAnnotation(event: MouseEvent<HTMLCanvasElement>) {
-    if (!bytes || (annotationMode === "none" && !signatureMode) || busy) return;
+    if (!bytes || (annotationMode === "none" && !signatureMode && formMode === "none") || busy) return;
     const element = event.currentTarget;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -353,7 +355,18 @@ export default function PdfTool() {
       const { width, height } = target.getSize();
       const x = xRatio * width;
       const y = (1 - yRatio) * height;
-      if (signatureMode) {
+      if (formMode === "text") {
+        const name = (formFieldName.trim() || "text_field").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 60) + "_" + Date.now().toString(36);
+        const field = doc.getForm().createTextField(name);
+        field.setFontSize(11);
+        field.addToPage(target, { x: Math.max(4, Math.min(width - 184, x)), y: Math.max(4, Math.min(height - 28, y)), width: Math.min(180, width - 8), height: 24, borderWidth: 1 });
+        setNote("Интерактивное текстовое поле создано: " + name);
+      } else if (formMode === "checkbox") {
+        const name = "checkbox_p" + page + "_" + Date.now().toString(36);
+        const field = doc.getForm().createCheckBox(name);
+        field.addToPage(target, { x: Math.max(4, Math.min(width - 24, x)), y: Math.max(4, Math.min(height - 24, y)), width: 18, height: 18, borderWidth: 1 });
+        setNote("Интерактивный флажок создан: " + name);
+      } else if (signatureMode) {
         const pad = signatureCanvas.current;
         if (!pad || !signatureReady) throw new Error("Сначала нарисуйте подпись.");
         const signature = await doc.embedPng(pad.toDataURL("image/png"));
@@ -371,8 +384,9 @@ export default function PdfTool() {
       const updated = await doc.save();
       setBytes(updated);
       await save(updated, fileName.replace(/\\.pdf$/i, "") + "-annotated.pdf");
-      setNote(signatureMode ? "Подпись встроена в PDF." : annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
+      if (formMode === "none") setNote(signatureMode ? "Подпись встроена в PDF." : annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
       setAnnotationMode("none");
+      setFormMode("none");
       if (signatureMode) { clearSignature(); }
     } catch { setNote("Не удалось добавить аннотацию в PDF."); }
     finally { setBusy(false); }
@@ -402,8 +416,15 @@ export default function PdfTool() {
         <strong>Рукописная подпись</strong>
         <canvas ref={signatureCanvas} width={500} height={120} aria-label="Поле для рисования подписи" onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={finishSignature} onPointerCancel={finishSignature} onLostPointerCapture={()=>finishSignature()} style={{width:"min(500px,100%)",height:120,border:"1px solid #9ca3af",borderRadius:8,background:"#fff",touchAction:"none"}} />
         <button className="tool-btn" onClick={clearSignature}>Очистить</button>
-        <button className={"tool-btn "+(signatureMode?"primary":"")} disabled={!signatureReady || busy} onClick={()=>{setSignatureMode(v=>!v);setAnnotationMode("none");}}>Разместить подпись</button>
+        <button className={"tool-btn "+(signatureMode?"primary":"")} disabled={!signatureReady || busy} onClick={()=>{setSignatureMode(v=>!v);setAnnotationMode("none");setFormMode("none");}}>Разместить подпись</button>
         {signatureMode && <span className="tool-hint">Нажмите на странице в месте для подписи.</span>}
+      </div>
+      <div className="toolbar-line" style={{alignItems:"center",flexWrap:"wrap"}}>
+        <strong>Поля PDF-форм</strong>
+        <input aria-label="Основа имени текстового поля" value={formFieldName} onChange={e=>setFormFieldName(e.target.value)} placeholder="Имя поля" style={{width:150}} />
+        <button className={"tool-btn "+(formMode==="text"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="text"?"none":"text");setAnnotationMode("none");setSignatureMode(false);}}>＋ Текстовое поле</button>
+        <button className={"tool-btn "+(formMode==="checkbox"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="checkbox"?"none":"checkbox");setAnnotationMode("none");setSignatureMode(false);}}>＋ Флажок</button>
+        {formMode!=="none"&&<span className="tool-hint">Нажмите на странице, чтобы разместить интерактивное поле формы.</span>}
       </div>
       <div className="toolbar-line">
         <button className={"tool-btn " + (annotationMode === "highlight" ? "primary" : "")} disabled={busy} onClick={() => setAnnotationMode(current => current === "highlight" ? "none" : "highlight")}>Маркер подсветки</button>
@@ -435,7 +456,7 @@ export default function PdfTool() {
           </button>)}
           {pages>80&&<small>Показаны первые 80 страниц для экономии памяти.</small>}
         </aside>
-        <div className="pdf-canvas-wrap"><canvas ref={canvas} onClick={placePdfAnnotation} style={{ cursor: annotationMode === "none" ? "default" : "crosshair" }} /></div>
+        <div className="pdf-canvas-wrap"><canvas ref={canvas} onClick={placePdfAnnotation} style={{ cursor: annotationMode === "none" && formMode === "none" && !signatureMode ? "default" : "crosshair" }} /></div>
         <aside className="pdf-notes-panel">
           <h4>Заметки к документу</h4>
           <p className="tool-hint">Заметка будет привязана к текущей странице {page}.</p>
