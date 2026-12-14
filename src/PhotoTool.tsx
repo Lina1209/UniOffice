@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { saveFileAs } from "./fileActions";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number } };
@@ -302,7 +303,7 @@ export default function PhotoTool() {
   }
   function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
-  function saveProject() {
+  async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
       savedAt: new Date().toISOString(),
@@ -311,12 +312,7 @@ export default function PhotoTool() {
       selection
     };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "uniphoto-project.json";
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await saveFileAs(blob, "uniphoto-project.uniphoto.json");
   }
 
   function loadProject(file: File) {
@@ -376,12 +372,7 @@ export default function PhotoTool() {
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg";
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      void saveFileAs(blob, type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg");
     }, type, 0.92);
   }
 
@@ -403,7 +394,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
-      <button className="tool-btn" disabled={!base} onClick={saveProject}>Сохранить проект</button>
+      <button className="tool-btn" disabled={!base} onClick={saveProject}>Сохранить как…</button>
       <span className="tool-hint" role="status">{saveStatus}</span>
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
