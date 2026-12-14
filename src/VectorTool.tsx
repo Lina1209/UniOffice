@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand" | "image";
   x: number; y: number; w: number; h: number;
-  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number;
+  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic";
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -215,15 +215,19 @@ export default function VectorTool() {
             const value = Number(node.getAttribute(key));
             return Number.isFinite(value) ? value : fallback;
           };
-          const colorValue = node.getAttribute("fill") || node.getAttribute("stroke") || "#5266dc";
+          const styleValue=(name:string)=>node.getAttribute(name)||node.getAttribute("style")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(name+":"))?.slice(name.length+1).trim()||"";
+          const colorValue = styleValue("fill") || styleValue("stroke") || "#5266dc";
           const color = /^#[0-9a-f]{3,8}$/i.test(colorValue) ? colorValue : "#5266dc";
+          const fillValue=styleValue("fill"),strokeValue=styleValue("stroke");
+          const safeColor=(value:string,fallback:string)=>/^#[0-9a-f]{3,8}$/i.test(value)||/^(black|white|red|blue|green|gray|grey)$/i.test(value)?value:fallback;
+          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,Number(styleValue("stroke-width"))||1)),opacity:Math.max(0,Math.min(1,Number(styleValue("opacity"))||1)),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"]};
           const id = baseId + index + 1;
           switch (node.localName) {
-            case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color};
-            case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color}; }
-            case "ellipse": { const rx=n("rx",1), ry=n("ry",1); return {id,kind:"ellipse",x:n("cx")-rx,y:n("cy")-ry,w:rx*2,h:ry*2,color}; }
-            case "line": return {id,kind:"line",x:n("x1"),y:n("y1"),w:n("x2")-n("x1"),h:n("y2")-n("y1"),color};
-            case "text": return {id,kind:"text",x:n("x"),y:n("y")-24,w:300,h:40,color,text:(node.textContent || "").slice(0,2000)};
+            case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
+            case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color,...importedStyle}; }
+            case "ellipse": { const rx=n("rx",1), ry=n("ry",1); return {id,kind:"ellipse",x:n("cx")-rx,y:n("cy")-ry,w:rx*2,h:ry*2,color,...importedStyle}; }
+            case "line": return {id,kind:"line",x:n("x1"),y:n("y1"),w:n("x2")-n("x1"),h:n("y2")-n("y1"),color,...importedStyle};
+            case "text": { const family=styleValue("font-family").replace(/["']/g,"").trim(); const allowed=["Arial","sans-serif","serif","Georgia","Times New Roman","Verdana","Courier New"]; return {id,kind:"text",x:n("x"),y:n("y")-24,w:300,h:Math.max(40,n("font-size",30)*1.4),color,text:(node.textContent || "").slice(0,2000),fontFamily:allowed.includes(family)?family:"Arial",fontSize:Math.max(6,Math.min(200,n("font-size",30))),fontWeight:/^(bold|[6-9]00)$/i.test(styleValue("font-weight"))?"bold" as const:"normal" as const,fontStyle:styleValue("font-style")==="italic"?"italic" as const:"normal" as const,...importedStyle}; }
             case "image": {
               const source=node.getAttribute("href") || node.getAttributeNS("http://www.w3.org/1999/xlink","href") || "";
               if(!/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(source)) return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color:"#d1d5db"};
@@ -871,7 +875,7 @@ export default function VectorTool() {
             {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
               : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
               : shape.kind === "line" ? <line x1={shape.x} y1={shape.y} x2={shape.x + shape.w} y2={shape.y + shape.h} {...common} />
-              : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"}>{shape.text}</text>
+              : shape.kind === "text" ? <text x={shape.x} y={shape.y + (shape.fontSize || 30)} fontFamily={shape.fontFamily || "Arial"} fontSize={shape.fontSize || 30} fontWeight={shape.fontWeight || "normal"} fontStyle={shape.fontStyle || "normal"} fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"}>{shape.text}</text>
                : shape.kind === "image" ? <image href={shape.src} x={shape.x} y={shape.y} width={shape.w} height={shape.h} preserveAspectRatio="xMidYMid meet" />
                : <path d={pathData(shape)} fill={common.fill} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"} />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
