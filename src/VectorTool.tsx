@@ -312,7 +312,7 @@ export default function VectorTool() {
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
           } else if (primitive.localName === "path") {
             const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
-            if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvZz]/.test(token)))return undefined;
+            if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqZz]/.test(token)))return undefined;
             let command="",x=0,y=0,startX=0,startY=0,i=0;
             while(i<tokens.length){
               if(/^[a-zA-Z]$/.test(tokens[i]))command=tokens[i++];
@@ -329,6 +329,18 @@ export default function VectorTool() {
                 const nx=Number(tokens[i++]);if(!Number.isFinite(nx))return undefined;x=relative?x+nx:nx;addPoint(x,y);
               } else if(command==="V"||command==="v"){
                 const ny=Number(tokens[i++]);if(!Number.isFinite(ny))return undefined;y=relative?y+ny:ny;addPoint(x,y);
+              } else if(command==="C"||command==="c"){
+                if(i+5>=tokens.length)return undefined;
+                const values=tokens.slice(i,i+6).map(Number);i+=6;if(!values.every(Number.isFinite))return undefined;
+                const x0=x,y0=y,c1x=relative?x0+values[0]:values[0],c1y=relative?y0+values[1]:values[1],c2x=relative?x0+values[2]:values[2],c2y=relative?y0+values[3]:values[3],x3=relative?x0+values[4]:values[4],y3=relative?y0+values[5]:values[5];
+                for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*u*x0+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x3,u*u*u*y0+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*y3);}
+                x=x3;y=y3;
+              } else if(command==="Q"||command==="q"){
+                if(i+3>=tokens.length)return undefined;
+                const values=tokens.slice(i,i+4).map(Number);i+=4;if(!values.every(Number.isFinite))return undefined;
+                const x0=x,y0=y,cx=relative?x0+values[0]:values[0],cy=relative?y0+values[1]:values[1],x2=relative?x0+values[2]:values[2],y2=relative?y0+values[3]:values[3];
+                for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*x0+2*u*t*cx+t*t*x2,u*u*y0+2*u*t*cy+t*t*y2);}
+                x=x2;y=y2;
               }
             }
           } else return undefined;
