@@ -110,7 +110,12 @@ export default function VectorTool() {
         return;
       }
       if (!(event.ctrlKey || event.metaKey)) return;
-      if (key === "z" && event.shiftKey) { event.preventDefault(); redo(); }
+      if (key === "g") {
+        event.preventDefault();
+        if (event.shiftKey) ungroupSelected();
+        else groupSelected();
+      }
+      else if (key === "z" && event.shiftKey) { event.preventDefault(); redo(); }
       else if (key === "z") { event.preventDefault(); undo(); }
       else if (key === "y") { event.preventDefault(); redo(); }
     }
@@ -642,11 +647,10 @@ export default function VectorTool() {
     setShapes(items => items.map(shape => selectedIds.includes(shape.id) ? { ...shape, groupId } : shape));
   }
   function ungroupSelected() {
-    if (selected === null) return;
-    const target = shapes.find(shape => shape.id === selected);
-    if (!target?.groupId) return;
-    const groupId = target.groupId;
-    setShapes(items => items.map(shape => shape.groupId === groupId ? { ...shape, groupId: undefined } : shape));
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const groupIds = new Set(shapes.filter(shape => ids.has(shape.id) && shape.groupId).map(shape => shape.groupId!));
+    if (!groupIds.size) return;
+    setShapes(items => items.map(shape => groupIds.has(shape.groupId || -1) ? { ...shape, groupId: undefined } : shape));
   }
 
   function editSelectedText() {
@@ -671,7 +675,8 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => distributeSelected("horizontal")} disabled={selectedIds.length < 3}>Распределить по горизонтали</button>
       <button className="tool-btn" onClick={() => distributeSelected("vertical")} disabled={selectedIds.length < 3}>Распределить по вертикали</button>
       <button className="tool-btn" onClick={groupSelected} disabled={selectedIds.length < 2}>Сгруппировать</button>
-      <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.find(shape => shape.id === selected)?.groupId}>Разгруппировать</button>
+      <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.some(shape => (selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]).includes(shape.id) && !!shape.groupId)}>Разгруппировать</button>
+      <span className="tool-hint">Горячие клавиши: Ctrl+G — группа, Ctrl+Shift+G — разгруппировать</span>
       <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
       <button className="tool-btn" onClick={()=>void saveProject()}>Сохранить как…</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
