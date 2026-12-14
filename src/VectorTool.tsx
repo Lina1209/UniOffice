@@ -256,7 +256,7 @@ export default function VectorTool() {
             start: stops[0]?.color || inherited?.start || "#5266dc",
             end: stops[stops.length - 1]?.color || inherited?.end || "#ffffff",
             stops: stops.length ? stops : [{ offset: 0, color: "#5266dc" }, { offset: 100, color: "#ffffff" }],
-            type: (node.hasAttribute("gradientUnits") || node.localName !== "linearGradient" && node.localName !== "radialGradient") ? type : (inherited ? parentType : type),
+            type,
             angle: node.hasAttribute("x1") || node.hasAttribute("y1") || node.hasAttribute("x2") || node.hasAttribute("y2") ? Math.atan2(y2-y1, x2-x1) * 180 / Math.PI : (inherited?.angle ?? 0),
             cx: percent("cx", inherited?.cx ?? 50),
             cy: percent("cy", inherited?.cy ?? 50),
