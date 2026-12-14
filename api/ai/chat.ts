@@ -12,6 +12,7 @@ const ALLOWED: Record<string,string[]> = {
   photo: ["add_text_layer","set_photo_adjustments"],
   pdf: ["add_pdf_note"]
 };
+const requestBuckets = new Map<string,{count:number;reset:number}>();
 function systemPrompt(module: string, context: string) {
   return `Ты — UniOffice AI, профессиональный помощник внутри редактора UniOffice. Ты работаешь именно в модуле: ${module}.
 Твоя задача — помогать пользователю выполнять работу в редакторе: объяснять инструменты, анализировать текущий материал, писать/улучшать содержимое, предлагать конкретные действия и при явной просьбе готовить действие для применения.
@@ -35,6 +36,10 @@ function parseContent(value: string) {
 }
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Используйте POST." });
+  const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+  const now = Date.now(); const bucket = requestBuckets.get(ip);
+  if (bucket && bucket.reset > now && bucket.count >= 12) return res.status(429).json({error:"Слишком много запросов. Подождите минуту и попробуйте снова."});
+  if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     const provider = body.provider as Provider;
