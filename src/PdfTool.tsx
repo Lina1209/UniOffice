@@ -25,6 +25,10 @@ export default function PdfTool() {
   const [annotationMode, setAnnotationMode] = useState<"none" | "text" | "highlight">("none");
   const [annotationText, setAnnotationText] = useState("Комментарий");
   const [pageRange, setPageRange] = useState("1");
+  const [signatureReady, setSignatureReady] = useState(false);
+  const [signatureMode, setSignatureMode] = useState(false);
+  const signatureCanvas = useRef<HTMLCanvasElement>(null);
+  const signatureDrawing = useRef(false);
   const [aiPageText, setAiPageText] = useState("");
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<PdfNote[]>([]);
@@ -272,8 +276,40 @@ export default function PdfTool() {
     setNoteText("");
   }
 
+  function startSignature(event: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    signatureDrawing.current = true;
+    canvas.setPointerCapture(event.pointerId);
+    ctx.beginPath();
+    ctx.moveTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    setSignatureReady(true);
+  }
+
+  function drawSignature(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!signatureDrawing.current) return;
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#172554";
+    ctx.lineTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    ctx.stroke();
+  }
+
+  function finishSignature() { signatureDrawing.current = false; }
+
+  function clearSignature() {
+    const canvas = signatureCanvas.current;
+    if (canvas) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    setSignatureReady(false);
+    setSignatureMode(false);
+  }
+
   async function placePdfAnnotation(event: MouseEvent<HTMLCanvasElement>) {
-    if (!bytes || annotationMode === "none" || busy) return;
+    if (!bytes || (annotationMode === "none" && !signatureMode) || busy) return;
     const element = event.currentTarget;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -286,7 +322,14 @@ export default function PdfTool() {
       const { width, height } = target.getSize();
       const x = xRatio * width;
       const y = (1 - yRatio) * height;
-      if (annotationMode === "highlight") {
+      if (signatureMode) {
+        const pad = signatureCanvas.current;
+        if (!pad || !signatureReady) throw new Error("Сначала нарисуйте подпись.");
+        const signature = await doc.embedPng(pad.toDataURL("image/png"));
+        const signatureWidth = Math.min(190, width * 0.42);
+        const signatureHeight = signatureWidth * signature.height / signature.width;
+        target.drawImage(signature, { x: Math.max(0, Math.min(width - signatureWidth, x)), y: Math.max(0, Math.min(height - signatureHeight, y - signatureHeight)), width: signatureWidth, height: signatureHeight });
+      } else if (annotationMode === "highlight") {
         target.drawRectangle({ x: Math.max(0, Math.min(width - 2, x)), y: Math.max(0, Math.min(height - 16, y - 5)), width: Math.min(120, width - x), height: 18, color: rgb(1, 0.88, 0.12), opacity: 0.34, borderOpacity: 0 });
       } else {
         const value = annotationText.trim();
@@ -297,8 +340,9 @@ export default function PdfTool() {
       const updated = await doc.save();
       setBytes(updated);
       await save(updated, fileName.replace(/\\.pdf$/i, "") + "-annotated.pdf");
-      setNote(annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
+      setNote(signatureMode ? "Подпись встроена в PDF." : annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
       setAnnotationMode("none");
+      if (signatureMode) { clearSignature(); }
     } catch { setNote("Не удалось добавить аннотацию в PDF."); }
     finally { setBusy(false); }
   }
@@ -322,6 +366,13 @@ export default function PdfTool() {
         <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
         <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
         {matches.length > 0 && <span className="tool-hint">Совпадение {matchIndex + 1} из {matches.length}</span>}
+      </div>
+      <div className="toolbar-line" style={{alignItems:"center",flexWrap:"wrap"}}>
+        <strong>Рукописная подпись</strong>
+        <canvas ref={signatureCanvas} width={500} height={120} aria-label="Поле для рисования подписи" onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={finishSignature} onPointerCancel={finishSignature} style={{width:"min(500px,100%)",height:120,border:"1px solid #9ca3af",borderRadius:8,background:"#fff",touchAction:"none"}} />
+        <button className="tool-btn" onClick={clearSignature}>Очистить</button>
+        <button className={"tool-btn "+(signatureMode?"primary":"")} disabled={!signatureReady || busy} onClick={()=>{setSignatureMode(v=>!v);setAnnotationMode("none");}}>Разместить подпись</button>
+        {signatureMode && <span className="tool-hint">Нажмите на странице в месте для подписи.</span>}
       </div>
       <div className="toolbar-line">
         <button className={"tool-btn " + (annotationMode === "highlight" ? "primary" : "")} disabled={busy} onClick={() => setAnnotationMode(current => current === "highlight" ? "none" : "highlight")}>Маркер подсветки</button>
