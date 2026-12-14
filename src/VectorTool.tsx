@@ -273,7 +273,7 @@ export default function VectorTool() {
           if (id) clipDefinitions.set(id, clip);
         });
         const parseClipPolygon = (node: Element): Point[] | undefined => {
-          const reference = node.getAttribute("clip-path") || node.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim() || "";
+          let clipNode: Element | null = node; let reference = ""; while (clipNode && !reference) { const inline = clipNode.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim(); reference = inline || clipNode.getAttribute("clip-path") || ""; clipNode = clipNode.parentElement; }
           const match = reference.match(/^url\\(#([^)]+)\\)$/);
           if (!match) return undefined;
           const clip = clipDefinitions.get(match[1]);
