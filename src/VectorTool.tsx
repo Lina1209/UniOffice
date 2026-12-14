@@ -293,7 +293,7 @@ export default function VectorTool() {
           })();
           const points: Point[] = [];
           const addPoint = (x:number,y:number) => {
-            const objectBox = clip.getAttribute("clipPathUnits") === "objectBoundingBox";
+            const objectBox = clip.getAttribute("clipPathUnits") !== "userSpaceOnUse";
             points.push({x:objectBox?x:(x-bbox.x)/bbox.w,y:objectBox?y:(y-bbox.y)/bbox.h});
           };
           if (primitive.localName === "rect") {
