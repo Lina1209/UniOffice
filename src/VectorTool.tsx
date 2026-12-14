@@ -211,42 +211,62 @@ export default function VectorTool() {
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
-        const gradientDefinitions = new Map<string, { start: string; end: string; stops: { offset: number; color: string; opacity?: number }[]; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number }>();
-        Array.from(xml.querySelectorAll("linearGradient,radialGradient")).forEach(gradient => {
-          const id = gradient.getAttribute("id");
-          if (!id) return;
-          const stops = Array.from(gradient.querySelectorAll("stop")).slice(0, 32);
-          const stopColor = (stop: Element) => {
+        type ImportedGradient = { start: string; end: string; stops: { offset: number; color: string; opacity?: number }[]; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number };
+        const gradientNodes = new Map<string, Element>();
+        Array.from(xml.querySelectorAll("linearGradient,radialGradient")).forEach(node => {
+          const id = node.getAttribute("id");
+          if (id) gradientNodes.set(id, node);
+        });
+        const gradientDefinitions = new Map<string, ImportedGradient>();
+        const resolvingGradients = new Set<string>();
+        const stopColor = (stop: Element) => {
+          const inline = stop.getAttribute("style") || "";
+          const styleColor = inline.split(";").map(part => part.trim()).find(part => part.startsWith("stop-color:"))?.slice(11).trim();
+          const value = styleColor || stop.getAttribute("stop-color") || "#5266dc";
+          return /^#[0-9a-f]{3,8}$/i.test(value) || /^(black|white|red|blue|green|gray|grey)$/i.test(value) ? value : "#5266dc";
+        };
+        const resolveGradient = (id: string, depth = 0): ImportedGradient | undefined => {
+          if (gradientDefinitions.has(id)) return gradientDefinitions.get(id);
+          const node = gradientNodes.get(id);
+          if (!node || depth > 12 || resolvingGradients.has(id)) return undefined;
+          resolvingGradients.add(id);
+          const href = node.getAttribute("href") || node.getAttributeNS("http://www.w3.org/1999/xlink", "href") || node.getAttribute("xlink:href") || "";
+          const parentId = href.startsWith("#") ? href.slice(1) : "";
+          const inherited = parentId ? resolveGradient(parentId, depth + 1) : undefined;
+          const ownStops = Array.from(node.children).filter(child => child.localName === "stop").slice(0, 32);
+          const stops = ownStops.length ? ownStops.map(stop => {
+            const offsetValue = stop.getAttribute("offset") || "0";
+            const offset = offsetValue.endsWith("%") ? Number(offsetValue.slice(0, -1)) : Number(offsetValue) * 100;
             const inline = stop.getAttribute("style") || "";
-            const styleColor = inline.split(";").map(part => part.trim()).find(part => part.startsWith("stop-color:"))?.slice(11).trim();
-            const value = styleColor || stop.getAttribute("stop-color") || "#5266dc";
-            return /^#[0-9a-f]{3,8}$/i.test(value) || /^(black|white|red|blue|green|gray|grey)$/i.test(value) ? value : "#5266dc";
-          };
-          const percent = (value: string | null, fallback: number) => {
-            if (!value) return fallback;
+            const opacityText = inline.split(";").map(part => part.trim()).find(part => part.startsWith("stop-opacity:"))?.slice(13).trim();
+            const opacityValue = Number(opacityText || stop.getAttribute("stop-opacity") || 1);
+            return { offset: Math.max(0, Math.min(100, Number.isFinite(offset) ? offset : 0)), color: stopColor(stop), opacity: Number.isFinite(opacityValue) ? Math.max(0, Math.min(1, opacityValue)) : 1 };
+          }) : (inherited?.stops || []);
+          const percent = (name: string, fallback: number) => {
+            const value = node.getAttribute(name);
+            if (value === null) return fallback;
             const parsed = Number(value.replace("%", ""));
             return Number.isFinite(parsed) ? parsed : fallback;
           };
-          const first = stops[0], last = stops[stops.length - 1];
-          const parsedStops = stops.map(stop => {
-            const offsetValue = stop.getAttribute("offset") || "0";
-            const offset = offsetValue.endsWith("%") ? Number(offsetValue.slice(0,-1)) : Number(offsetValue) * 100;
-            const opacityValue = Number(stop.getAttribute("stop-opacity") || 1);
-            return { offset: Math.max(0,Math.min(100,Number.isFinite(offset)?offset:0)), color: stopColor(stop), opacity: Number.isFinite(opacityValue)?Math.max(0,Math.min(1,opacityValue)):1 };
-          });
-          const x1 = percent(gradient.getAttribute("x1"), 0), y1 = percent(gradient.getAttribute("y1"), 0);
-          const x2 = percent(gradient.getAttribute("x2"), 100), y2 = percent(gradient.getAttribute("y2"), 0);
-          gradientDefinitions.set(id, {
-            start: first ? stopColor(first) : "#5266dc",
-            end: last ? stopColor(last) : "#ffffff",
-            stops: parsedStops,
-            type: gradient.localName === "radialGradient" ? "radial" : "linear",
-            angle: Math.atan2(y2-y1, x2-x1) * 180 / Math.PI,
-            cx: percent(gradient.getAttribute("cx"), 50),
-            cy: percent(gradient.getAttribute("cy"), 50),
-            radius: percent(gradient.getAttribute("r"), 70)
-          });
-        });
+          const type = node.localName === "radialGradient" ? "radial" : "linear";
+          const parentType = inherited?.type || type;
+          const x1 = percent("x1", 0), y1 = percent("y1", 0);
+          const x2 = percent("x2", 100), y2 = percent("y2", 0);
+          const resolved: ImportedGradient = {
+            start: stops[0]?.color || inherited?.start || "#5266dc",
+            end: stops[stops.length - 1]?.color || inherited?.end || "#ffffff",
+            stops: stops.length ? stops : [{ offset: 0, color: "#5266dc" }, { offset: 100, color: "#ffffff" }],
+            type: (node.hasAttribute("gradientUnits") || node.localName !== "linearGradient" && node.localName !== "radialGradient") ? type : (inherited ? parentType : type),
+            angle: node.hasAttribute("x1") || node.hasAttribute("y1") || node.hasAttribute("x2") || node.hasAttribute("y2") ? Math.atan2(y2-y1, x2-x1) * 180 / Math.PI : (inherited?.angle ?? 0),
+            cx: percent("cx", inherited?.cx ?? 50),
+            cy: percent("cy", inherited?.cy ?? 50),
+            radius: percent("r", inherited?.radius ?? 70)
+          };
+          resolvingGradients.delete(id);
+          gradientDefinitions.set(id, resolved);
+          return resolved;
+        };
+        gradientNodes.forEach((_node, id) => { resolveGradient(id); });
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
             const value = Number(node.getAttribute(key));
