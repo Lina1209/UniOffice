@@ -17,6 +17,7 @@ export default function LayoutTool(){
  const [pageCount,setPageCount]=useState(1);
  const [columns,setColumns]=useState(1);
  const [showGrid,setShowGrid]=useState(false);
+ const [showGuides,setShowGuides]=useState(false);
  const [dragging,setDragging]=useState<number|null>(null);
  const [projectTitle,setProjectTitle]=useState("Без названия");
  const [saveState,setSaveState]=useState("Загрузка проекта…");
@@ -71,6 +72,7 @@ export default function LayoutTool(){
    <button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Предыдущая</button>
    <button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button>
    <button className="tool-btn" onClick={()=>setShowGrid(v=>!v)}>{showGrid?"Скрыть сетку":"Показать сетку"}</button>
+   <button className="tool-btn" onClick={()=>setShowGuides(v=>!v)}>{showGuides?"Скрыть направляющие":"Поля и вылеты"}</button>
    <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
    <button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
    <button className="tool-btn" onClick={()=>projectInput.current?.click()}>Открыть проект</button>
@@ -81,6 +83,7 @@ export default function LayoutTool(){
   <div className="layout-editor">
    <div className="layout-canvas-area">
     <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)}>
+     {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
       {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
