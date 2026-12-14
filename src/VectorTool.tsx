@@ -8,9 +8,9 @@ import "./tools.css";
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
   id: number;
-  kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
+  kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand" | "image";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number;
+  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -205,8 +205,8 @@ export default function VectorTool() {
       try {
         const xml = new DOMParser().parseFromString(String(reader.result || ""), "image/svg+xml");
         if (xml.querySelector("parsererror") || xml.documentElement.localName !== "svg") throw new Error("Некорректный SVG-файл.");
-        const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon"));
-        if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые фигуры.");
+        const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
+        if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
             const value = Number(node.getAttribute(key));
@@ -221,6 +221,11 @@ export default function VectorTool() {
             case "ellipse": { const rx=n("rx",1), ry=n("ry",1); return {id,kind:"ellipse",x:n("cx")-rx,y:n("cy")-ry,w:rx*2,h:ry*2,color}; }
             case "line": return {id,kind:"line",x:n("x1"),y:n("y1"),w:n("x2")-n("x1"),h:n("y2")-n("y1"),color};
             case "text": return {id,kind:"text",x:n("x"),y:n("y")-24,w:300,h:40,color,text:(node.textContent || "").slice(0,2000)};
+            case "image": {
+              const source=node.getAttribute("href") || node.getAttributeNS("http://www.w3.org/1999/xlink","href") || "";
+              if(!/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(source)) return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color:"#d1d5db"};
+              return {id,kind:"image",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,src:source};
+            }
             case "polyline": case "polygon": {
               const raw=(node.getAttribute("points") || "").trim().split(/[\\s,]+/).map(Number);
               const points: Point[]=[];
@@ -859,6 +864,7 @@ export default function VectorTool() {
               : shape.kind === "ellipse" ? <ellipse cx={shape.x + shape.w/2} cy={shape.y + shape.h/2} rx={shape.w/2} ry={shape.h/2} {...common} />
               : shape.kind === "line" ? <line x1={shape.x} y1={shape.y} x2={shape.x + shape.w} y2={shape.y + shape.h} {...common} />
               : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"}>{shape.text}</text>
+               : shape.kind === "image" ? <image href={shape.src} x={shape.x} y={shape.y} width={shape.w} height={shape.h} preserveAspectRatio="xMidYMid meet" />
                : <path d={pathData(shape)} fill={common.fill} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"} />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
               {shape.points?.map((point, index) => (point.smooth || point.handleIn || point.handleOut) ? <g key={`handles-${index}`}>
