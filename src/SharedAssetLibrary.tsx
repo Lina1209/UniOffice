@@ -20,14 +20,15 @@ export default function SharedAssetLibrary() {
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
   if(!files)return;
+  let projectedTotal=assets.reduce((sum,a)=>sum+a.size,0);
   for(const file of Array.from(files)){
    if(!allowed(file)){setMessage("Формат не поддерживается: "+file.name);continue;}
    if(file.size>MAX_ITEM){setMessage("Файл больше 20 МБ: "+file.name);continue;}
-   const current=assets.reduce((sum,a)=>sum+a.size,0);
-   if(current+file.size>MAX_TOTAL){setMessage("Достигнут лимит библиотеки 100 МБ. Удалите ненужные материалы.");break;}
+   if(projectedTotal+file.size>MAX_TOTAL){setMessage("Достигнут лимит библиотеки 100 МБ. Удалите ненужные материалы.");break;}
    try{
     const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);});
-    setAssets(prev=>[...prev,{id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
+    projectedTotal+=file.size;
+    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
     setMessage("Добавлен материал: "+file.name);
    }catch{setMessage("Не удалось прочитать: "+file.name);}
   }
