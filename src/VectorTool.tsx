@@ -218,7 +218,7 @@ export default function VectorTool() {
           if (!ref) continue;
           const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
           if (!target || target === use || target.localName === "use" || target.localName === "symbol" || target.localName === "svg" || target.querySelector("use")) continue;
-          if (!["g","rect","circle","ellipse","line","text","polyline","polygon","image","path"].includes(target.localName)) continue;
+          if (!["g","rect","circle","ellipse","line","text","polyline","polygon","image"].includes(target.localName)) continue;
           const wrapper = xml.createElementNS("http://www.w3.org/2000/svg", "g");
           for (const attribute of Array.from(use.attributes)) {
             if (["href","xlink:href","id","x","y","width","height","transform"].includes(attribute.name)) continue;
