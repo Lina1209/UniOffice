@@ -55,6 +55,8 @@ export default function SharedAssetLibrary() {
  function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(name?.trim())setAssets(prev=>prev.map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));}
  function download(asset:Asset){const a=document.createElement("a");a.href=asset.data;a.download=asset.name;a.click();}
  function openInEditor(target:"photo"|"vector"|"layout",asset:Asset){queueAssetForEditor(target,{target,name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в "+(target==="photo"?"UniPhoto":target==="vector"?"UniVector":"UniLayout")+"…");}
+ function openInWriter(asset:Asset){queueAssetForEditor("writer",{target:"writer",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniWriter…");}
+ function openInPdf(asset:Asset){queueAssetForEditor("pdf",{target:"pdf",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniPDF…");}
  function remove(asset:Asset){if(window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))setAssets(prev=>prev.filter(a=>a.id!==asset.id));}
  return <section style={{padding:24,maxWidth:1100,margin:"0 auto"}}>
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
@@ -78,6 +80,8 @@ export default function SharedAssetLibrary() {
      <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
       <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
       {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>В UniPhoto</button>}
+      {(/\.pdf$/i.test(asset.name)||asset.mime==="application/pdf")&&<button className="primary-button secondary" onClick={()=>openInPdf(asset)}>В UniPDF</button>}
+      {(/\.(html?|txt)$/i.test(asset.name)||asset.mime==="text/html"||asset.mime==="text/plain")&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>В UniWriter</button>}
       {(/\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
