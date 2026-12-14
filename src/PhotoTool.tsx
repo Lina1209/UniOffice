@@ -296,7 +296,7 @@ export default function PhotoTool() {
         const step = event.shiftKey ? 10 : 1;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-        const movingIds = new Set(selected.groupId ? layers.filter(layer => layer.groupId === selected.groupId && !layer.locked).map(layer => layer.id) : [selected.id]);
+        const movingIds = new Set(selectedLayerIds.length > 1 ? selectedLayerIds.filter(id => id !== base?.id && !layers.find(layer => layer.id === id)?.locked) : (selected.groupId ? layers.filter(layer => layer.groupId === selected.groupId && !layer.locked).map(layer => layer.id) : [selected.id]));
         setLayers(current => current.map(layer => movingIds.has(layer.id) ? { ...layer, x: Math.max(0, layer.x + dx), y: Math.max(0, layer.y + dy) } : layer));
       }
     }
@@ -416,12 +416,13 @@ export default function PhotoTool() {
         const localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
         return localX >= layer.x && localX <= layer.x + layer.width && localY >= layer.y && localY <= layer.y + h;
       });
-      if (hit) setSelectedId(hit.id);
+      if (hit) { setSelectedId(hit.id); if (event.shiftKey || event.ctrlKey || event.metaKey) setSelectedLayerIds(current => current.includes(hit.id) ? current.filter(id => id !== hit.id) : [...current, hit.id]); else setSelectedLayerIds([hit.id]); }
       return;
     }
     if (tool === "move") {
       if (!selected || selected.id === base.id || selected.locked) return;
-      const members = layers.filter(layer => (selected.groupId ? layer.groupId === selected.groupId : layer.id === selected.id) && layer.id !== base.id && !layer.locked).map(layer => ({ layerId: layer.id, x: layer.x, y: layer.y }));
+      const multiIds = new Set(selectedLayerIds.length > 1 ? selectedLayerIds : []);
+      const members = layers.filter(layer => (multiIds.size ? multiIds.has(layer.id) : (selected.groupId ? layer.groupId === selected.groupId : layer.id === selected.id)) && layer.id !== base.id && !layer.locked).map(layer => ({ layerId: layer.id, x: layer.x, y: layer.y }));
       moveStart.current = { x: point.x, y: point.y, members };
       activeStroke.current = "move";
       return;
