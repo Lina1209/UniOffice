@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { saveFileAs } from "./fileActions";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 
@@ -216,7 +217,7 @@ export default function VectorTool() {
       const canvas = document.createElement("canvas"); canvas.width = WIDTH; canvas.height = HEIGHT;
       const ctx = canvas.getContext("2d"); if (!ctx) return;
       ctx.drawImage(img, 0, 0);
-      canvas.toBlob(blob => { if (!blob) return; const u = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = u; a.download = "unioffice-vector.png"; a.click(); window.setTimeout(() => URL.revokeObjectURL(u), 1000); }, "image/png");
+      canvas.toBlob(blob => { if (!blob) return; void saveFileAs(blob, (projectTitle || "unioffice-vector") + ".png"); }, "image/png");
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -406,7 +407,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => distributeSelected("vertical")} disabled={selectedIds.length < 3}>Распределить по вертикали</button>
       <button className="tool-btn" onClick={groupSelected} disabled={selectedIds.length < 2}>Сгруппировать</button>
       <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.find(shape => shape.id === selected)?.groupId}>Разгруппировать</button>
-      <button className="tool-btn" onClick={saveProject}>Сохранить проект</button>
+      <button className="tool-btn" onClick={saveProject}>Сохранить как…</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
       <span className="tool-hint">{saveStatus}</span>
