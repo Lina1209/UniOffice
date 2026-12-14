@@ -100,7 +100,7 @@ export default function LayoutTool(){
      const image=await pdf.embedPng(png);target.drawImage(image,{x,y,width:w,height:h});
     }
    }
-   const bytes=await pdf.save();await saveFileAs(new Blob([bytes],{type:"application/pdf"}),`${(projectTitle||"unilayout").replace(/[^a-zа-яё0-9-_]+/gi,"-")}.pdf`);
+   const bytes=await pdf.save();const pdfBuffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(pdfBuffer).set(bytes);await saveFileAs(new Blob([pdfBuffer],{type:"application/pdf"}),`${(projectTitle||"unilayout").replace(/[^a-zа-яё0-9-_]+/gi,"-")}.pdf`);
    setSaveState("PDF экспортирован");
   }catch(error){alert(error instanceof Error?"Не удалось создать PDF: "+error.message:"Не удалось создать PDF.");}
  }
