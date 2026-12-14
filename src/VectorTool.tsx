@@ -84,6 +84,30 @@ export default function VectorTool() {
         }
         return;
       }
+      const directions: Record<string, {x:number;y:number}> = {
+        arrowleft:{x:-1,y:0}, arrowright:{x:1,y:0},
+        arrowup:{x:0,y:-1}, arrowdown:{x:0,y:1}
+      };
+      if (directions[key] && selected !== null && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = directions[key].x * step, dy = directions[key].y * step;
+        const ids = selectedIds.length > 1 ? selectedIds : [selected];
+        const selectedShapes = shapes.filter(shape => ids.includes(shape.id));
+        const groupIds = selectedShapes.flatMap(shape => shape.groupId
+          ? shapes.filter(item => item.groupId === shape.groupId).map(item => item.id)
+          : [shape.id]);
+        const movingIds = new Set([...ids, ...groupIds]);
+        setShapes(items => items.map(shape => movingIds.has(shape.id)
+          ? { ...shape, x: shape.x + dx, y: shape.y + dy,
+              points: shape.points?.map(point => ({
+                ...point, x:point.x+dx, y:point.y+dy,
+                handleIn:point.handleIn?{x:point.handleIn.x+dx,y:point.handleIn.y+dy}:undefined,
+                handleOut:point.handleOut?{x:point.handleOut.x+dx,y:point.handleOut.y+dy}:undefined
+              })) }
+          : shape));
+        return;
+      }
       if (!(event.ctrlKey || event.metaKey)) return;
       if (key === "z" && event.shiftKey) { event.preventDefault(); redo(); }
       else if (key === "z") { event.preventDefault(); undo(); }
@@ -91,7 +115,7 @@ export default function VectorTool() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, selectedIds]);
+  }, [selected, selectedIds, shapes]);
 
   useEffect(() => {
     let cancelled = false;
