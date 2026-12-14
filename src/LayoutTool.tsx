@@ -78,13 +78,15 @@ export default function LayoutTool(){
     const target=pages[Math.max(0,Math.min(pageCount-1,block.page-1))];
     const x=block.x*.75,y=pageHeight-(block.y+block.height)*.75,w=block.width*.75,h=block.height*.75;
     if(block.type==="image"&&block.src){
-     const response=await fetch(block.src);const bytes=new Uint8Array(await response.arrayBuffer());
-     const embedded=block.src.startsWith("data:image/jpeg")||block.src.startsWith("data:image/jpg")?await pdf.embedJpg(bytes):await pdf.embedPng(bytes);
-     const scaleX=w/embedded.width,scaleY=h/embedded.height;
-     let drawW=w,drawH=h,drawX=x,drawY=y;
-     if(block.imageFit==="contain"){const scale=Math.min(scaleX,scaleY);drawW=embedded.width*scale;drawH=embedded.height*scale;drawX=x+(w-drawW)/2;drawY=y+(h-drawH)/2;}
-     else if(block.imageFit==="cover"){const scale=Math.max(scaleX,scaleY);drawW=embedded.width*scale;drawH=embedded.height*scale;drawX=x+(w-drawW)/2;drawY=y+(h-drawH)/2;}
-     target.drawImage(embedded,{x:drawX,y:drawY,width:drawW,height:drawH});
+     const source=new Image();source.src=block.src;await source.decode();
+     const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(block.width*2));canvas.height=Math.max(1,Math.ceil(block.height*2));
+     const ctx=canvas.getContext("2d");if(!ctx)continue;
+     const sx=source.naturalWidth,sy=source.naturalHeight;
+     if(block.imageFit==="contain"){const scale=Math.min(canvas.width/sx,canvas.height/sy);const dw=sx*scale,dh=sy*scale;ctx.drawImage(source,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);}
+     else if(block.imageFit==="cover"){const scale=Math.max(canvas.width/sx,canvas.height/sy);const sw=canvas.width/scale,sh=canvas.height/scale;ctx.drawImage(source,(sx-sw)/2,(sy-sh)/2,sw,sh,0,0,canvas.width,canvas.height);}
+     else ctx.drawImage(source,0,0,canvas.width,canvas.height);
+     const png=await new Promise<Uint8Array>((resolve,reject)=>canvas.toBlob(async blob=>{if(!blob){reject(new Error("Не удалось подготовить изображение"));return;}resolve(new Uint8Array(await blob.arrayBuffer()));},"image/png"));
+     const embedded=await pdf.embedPng(png);target.drawImage(embedded,{x,y,width:w,height:h});
      continue;
     }
     if(block.type==="text"){
