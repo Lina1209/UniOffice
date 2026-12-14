@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { saveFileAs } from "./fileActions";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
@@ -27,7 +28,7 @@ export default function LayoutTool(){
  const projectData=()=>({format:"unilayout-project-v1",title:projectTitle,blocks,pageCount,columns,updatedAt:new Date().toISOString()});
  useEffect(()=>{let cancelled=false;(async()=>{try{const saved=await loadLocalProject<any>("unilayout:current");if(cancelled)return;if(saved?.format==="unilayout-project-v1"&&Array.isArray(saved.blocks)&&saved.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image"))){setBlocks(saved.blocks);setPageCount(Math.max(1,Number(saved.pageCount)||1));setPage(1);setColumns([1,2,3].includes(saved.columns)?saved.columns:1);setProjectTitle(typeof saved.title==="string"?saved.title:"Без названия");setSaveState("Восстановлен предыдущий проект");}else setSaveState("Новый проект");}catch{setSaveState("Автосохранение недоступно");}finally{if(!cancelled)setReady(true)}})();return()=>{cancelled=true}},[]);
  useEffect(()=>{if(!ready)return;setSaveState("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("unilayout:current",projectData()).then(()=>setSaveState("Сохранено автоматически")).catch(()=>setSaveState("Не удалось сохранить автоматически"));},650);return()=>window.clearTimeout(timer)},[ready,blocks,pageCount,columns,projectTitle]);
- function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setSaveState("Файл проекта сохранён");}
+ async function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});await saveFileAs(blob,(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json");setSaveState("Файл проекта сохранён");}
  function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(data?.format!=="unilayout-project-v1"||!Array.isArray(data.blocks)||!data.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image")&&typeof b.text==="string"))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
  function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
@@ -52,7 +53,7 @@ export default function LayoutTool(){
   const copy={...active,id:Date.now(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
   setBlocks(current=>[...current,copy]);setSelected(copy.id);
  }
- function exportPdf(){window.print()}
+ async function exportPdf(){window.print()}
  return <div className="tool-wrap">
   <div className="toolbar-line">
    <button className="tool-btn primary" onClick={addText}>＋ Текстовый блок</button>
@@ -64,7 +65,7 @@ export default function LayoutTool(){
    <button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Предыдущая</button>
    <button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button>
    <button className="tool-btn" onClick={()=>setShowGrid(v=>!v)}>{showGrid?"Скрыть сетку":"Показать сетку"}</button>
-   <button className="tool-btn" onClick={exportPdf}>Экспорт PDF</button>
+   <button className="tool-btn" onClick={exportPdf}>Печать / PDF</button>
    <span className="tool-hint">Страница {page} из {pageCount}</span>
   </div>
   <div className="layout-editor">
