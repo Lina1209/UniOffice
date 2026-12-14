@@ -24,6 +24,7 @@ export default function PdfTool() {
   const [noteText, setNoteText] = useState("");
   const [annotationMode, setAnnotationMode] = useState<"none" | "text" | "highlight">("none");
   const [annotationText, setAnnotationText] = useState("Комментарий");
+  const [pageRange, setPageRange] = useState("1");
   const [aiPageText, setAiPageText] = useState("");
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<PdfNote[]>([]);
@@ -187,6 +188,40 @@ export default function PdfTool() {
     finally { setBusy(false); }
   }
 
+  async function extractSelectedPages() {
+    if (!bytes || !pages) return;
+    const raw = pageRange.trim();
+    if (!raw) { setNote("Укажите страницы, например: 1, 3-5, 8."); return; }
+    try {
+      const selected = new Set<number>();
+      for (const part of raw.split(",")) {
+        const value = part.trim();
+        const range = value.match(/^(\\d+)\\s*-\\s*(\\d+)$/);
+        if (range) {
+          const start = Number(range[1]), end = Number(range[2]);
+          if (start < 1 || end < start || end > pages || end - start > 999) throw new Error("Диапазон страниц некорректен.");
+          for (let n = start; n <= end; n++) selected.add(n);
+        } else if (/^\\d+$/.test(value)) {
+          const n = Number(value);
+          if (n < 1 || n > pages) throw new Error("Номер страницы вне документа.");
+          selected.add(n);
+        } else throw new Error("Используйте номера и диапазоны через запятую.");
+      }
+      const indices = [...selected].sort((a,b)=>a-b).map(n=>n-1);
+      if (!indices.length) throw new Error("Не выбраны страницы.");
+      setBusy(true);
+      const source = await PDFDocument.load(bytes);
+      const output = await PDFDocument.create();
+      const copied = await output.copyPages(source, indices);
+      copied.forEach(p => output.addPage(p));
+      const name = fileName.replace(/\\.pdf$/i, "") + "-pages-" + indices.length + ".pdf";
+      await save(await output.save(), name);
+      setNote(`Создан отдельный PDF: ${indices.length} стр. (${indices.map(i=>i+1).join(", ")}).`);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "Не удалось извлечь выбранные страницы.");
+    } finally { setBusy(false); }
+  }
+
   async function merge(f: File) {
     if (!bytes) return;
     setBusy(true);
@@ -305,6 +340,8 @@ export default function PdfTool() {
         <button className="tool-btn" disabled={busy || page <= 1} onClick={() => mutate(async d => { const source = await PDFDocument.load(await d.save()); const indices = source.getPageIndices(); [indices[page - 2], indices[page - 1]] = [indices[page - 1], indices[page - 2]]; const reordered = await PDFDocument.create(); const copied = await reordered.copyPages(source, indices); copied.forEach(p => reordered.addPage(p)); const rebuilt = await reordered.save(); const replacement = await PDFDocument.load(rebuilt); d.getPages().forEach((_, i) => d.removePage(0)); const pagesToAdd = await d.copyPages(replacement, replacement.getPageIndices()); pagesToAdd.forEach(p => d.addPage(p)); }, "unioffice-reordered.pdf")}>↑ Переместить выше</button>
         <button className="tool-btn" disabled={busy || page >= pages} onClick={() => mutate(async d => { const source = await PDFDocument.load(await d.save()); const indices = source.getPageIndices(); [indices[page - 1], indices[page]] = [indices[page], indices[page - 1]]; const reordered = await PDFDocument.create(); const copied = await reordered.copyPages(source, indices); copied.forEach(p => reordered.addPage(p)); const rebuilt = await reordered.save(); const replacement = await PDFDocument.load(rebuilt); d.getPages().forEach(() => d.removePage(0)); const pagesToAdd = await d.copyPages(replacement, replacement.getPageIndices()); pagesToAdd.forEach(p => d.addPage(p)); }, "unioffice-reordered.pdf")}>↓ Переместить ниже</button>
         <button className="tool-btn" disabled={busy} onClick={extractPage}>Скачать эту страницу</button>
+        <input aria-label="Страницы для извлечения" value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Страницы: 1, 3-5" style={{width:150}} />
+        <button className="tool-btn" disabled={busy || !pageRange.trim()} onClick={()=>void extractSelectedPages()}>Извлечь выбранные страницы</button>
         <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
       </div>
       <div className="pdf-workspace">
