@@ -113,14 +113,8 @@ export default function VectorTool() {
     return { format: "univector-project-v1", title: projectTitle, shapes,
       canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
   }
-  function saveProject() {
-    const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json";
-    a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setSaveStatus("Файл проекта сохранён");
-  }
+  async function saveProject() { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus("Файл проекта сохранён"); }
+  async function saveCurrentProject(){try{await saveLocalProject("univector:current",projectData());setSaveStatus("Сохранено");}catch{setSaveStatus("Ошибка сохранения");}}
   function openProject(file: File) {
     if (file.size > 50 * 1024 * 1024) { window.alert("Файл проекта превышает 50 МБ."); return; }
     const reader = new FileReader();
@@ -407,7 +401,8 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => distributeSelected("vertical")} disabled={selectedIds.length < 3}>Распределить по вертикали</button>
       <button className="tool-btn" onClick={groupSelected} disabled={selectedIds.length < 2}>Сгруппировать</button>
       <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.find(shape => shape.id === selected)?.groupId}>Разгруппировать</button>
-      <button className="tool-btn" onClick={saveProject}>Сохранить как…</button>
+      <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
+      <button className="tool-btn" onClick={()=>void saveProject()}>Сохранить как…</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
       <span className="tool-hint">{saveStatus}</span>
