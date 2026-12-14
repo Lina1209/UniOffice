@@ -78,7 +78,7 @@ export default function SharedAssetLibrary() {
      <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
       <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
       {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>В UniPhoto</button>}
-      {(/\\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
+      {(/\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
      </div>
