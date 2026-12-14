@@ -4,6 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
+import { saveInterchangePackageToLibrary } from "./interchange";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -596,6 +597,7 @@ export default function PhotoTool() {
   function stopDrawing() { if (activeStroke.current === "lasso" && polygonSelection.length < 3) setPolygonSelection([]); activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
   async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection, polygonSelection, polygonSelectionInverted }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
+  async function saveInterchangeToLibrary() { try { const project={format:"uniphoto-project-v1",savedAt:new Date().toISOString(),layers,strokes,redoStrokes,history:{undo:layerUndo.current.slice(-10),redo:layerRedo.current.slice(-10)},adjustments:{brightness,contrast,saturate,gray,rotate},selection,polygonSelection,polygonSelectionInverted}; await saveInterchangePackageToLibrary("photo","Проект UniPhoto",project);setSaveStatus("Пакет UniOffice сохранён в библиотеку"); } catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");} }
   async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
@@ -755,7 +757,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);setPolygonSelectionInverted(false);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
-      <button className="tool-btn" disabled={!base} onClick={()=>void saveCurrentProject()}>Сохранить</button><button className="tool-btn" disabled={!base} onClick={()=>void saveProject()}>Сохранить как…</button>
+      <button className="tool-btn" disabled={!base} onClick={()=>void saveCurrentProject()}>Сохранить</button><button className="tool-btn" disabled={!base} onClick={()=>void saveProject()}>Сохранить как…</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
       <span className="tool-hint" role="status">{saveStatus}</span>
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
