@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; closed?: boolean; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -247,8 +247,8 @@ export default function VectorTool() {
 
   function pathData(shape: Shape) {
     const pts = shape.points || [];
-    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}`;
-    return pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}${shape.closed ? " Z" : ""}`;
+    return pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + (shape.closed ? " Z" : "");
   }
   function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
     if (tool !== "freehand" || (event.target as Element).tagName !== "svg") return;
@@ -419,7 +419,7 @@ export default function VectorTool() {
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
-          const common = { fill: !isPath && shape.fillEnabled !== false ? (shape.gradientStart && shape.gradientEnd ? `url(#vector-gradient-${shape.id})` : (shape.fillColor || shape.color)) : "none",
+          const common = { fill: (!isPath || (shape.kind === "freehand" && shape.closed)) && shape.fillEnabled !== false ? (shape.gradientStart && shape.gradientEnd ? `url(#vector-gradient-${shape.id})` : (shape.fillColor || shape.color)) : "none",
             stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, strokeDasharray: shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined, opacity: shape.opacity ?? .95, strokeLinecap: shape.lineCap || "round", strokeLinejoin: shape.lineJoin || "round" };
           return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
@@ -478,7 +478,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
       {shapes.find(shape => shape.id === selected)?.kind === "curve" && <button className="tool-btn" onClick={() => updateSelected({points:[...(shapes.find(shape => shape.id === selected)?.points || [])].reverse()})}>Развернуть кривую</button>}
-      {shapes.find(shape => shape.id === selected)?.kind === "freehand" && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= 2}>Удалить выбранный узел</button></>}
+      {shapes.find(shape => shape.id === selected)?.kind === "freehand" && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= 2}>Удалить выбранный узел</button><button className="tool-btn" onClick={()=>updateSelected({closed:!shapes.find(shape=>shape.id===selected)?.closed})}>{shapes.find(shape=>shape.id===selected)?.closed?"Открыть контур":"Замкнуть контур"}</button></>}
       <button className="tool-btn" onClick={() => { setSelected(null); setSelectedIds([]); }}>Снять выделение</button>
       <label className="tool-hint">X <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.x ?? 0)} onChange={e => updateSelected({x:Number(e.target.value)})}/></label>
       <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
