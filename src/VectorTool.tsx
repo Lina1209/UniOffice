@@ -469,12 +469,93 @@ export default function VectorTool() {
     if (!ids.size) return;
     setShapes(items => items.map(shape => ids.has(shape.id) ? { ...shape, ...patch } : shape));
   }
+  function selectedTransformIds() {
+    const initial = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+    const groups = new Set(shapes.filter(shape => initial.includes(shape.id) && shape.groupId).map(shape => shape.groupId));
+    return new Set(shapes.filter(shape => initial.includes(shape.id) || (shape.groupId && groups.has(shape.groupId))).map(shape => shape.id));
+  }
+  function selectionBounds(targets: Shape[]) {
+    const bounds = targets.map(shape => {
+      const points = shape.points || [];
+      const isPath = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
+      return {
+        left: isPath ? Math.min(...points.map(point => point.x)) : shape.x,
+        top: isPath ? Math.min(...points.map(point => point.y)) : shape.y,
+        right: isPath ? Math.max(...points.map(point => point.x)) : shape.x + shape.w,
+        bottom: isPath ? Math.max(...points.map(point => point.y)) : shape.y + shape.h
+      };
+    });
+    return {
+      left: Math.min(...bounds.map(box => box.left)),
+      top: Math.min(...bounds.map(box => box.top)),
+      right: Math.max(...bounds.map(box => box.right)),
+      bottom: Math.max(...bounds.map(box => box.bottom))
+    };
+  }
   function transformSelectionRotation(delta: number) {
-    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
-    if (!ids.size) return;
-    setShapes(items => items.map(shape => ids.has(shape.id)
-      ? { ...shape, rotation: Math.max(-360, Math.min(360, (shape.rotation || 0) + delta)) }
-      : shape));
+    const ids = selectedTransformIds();
+    const targets = shapes.filter(shape => ids.has(shape.id));
+    if (!targets.length) return;
+    const bounds = selectionBounds(targets);
+    const cx = (bounds.left + bounds.right) / 2;
+    const cy = (bounds.top + bounds.bottom) / 2;
+    const radians = delta * Math.PI / 180;
+    const rotatePoint = (point: {x:number;y:number}) => ({
+      x: cx + (point.x - cx) * Math.cos(radians) - (point.y - cy) * Math.sin(radians),
+      y: cy + (point.x - cx) * Math.sin(radians) + (point.y - cy) * Math.cos(radians)
+    });
+    setShapes(items => items.map(shape => {
+      if (!ids.has(shape.id)) return shape;
+      const isPath = (shape.kind === "curve" || shape.kind === "freehand") && !!shape.points?.length;
+      if (isPath) return {
+        ...shape,
+        points: shape.points!.map(point => ({
+          ...point,
+          ...rotatePoint(point),
+          handleIn: point.handleIn ? rotatePoint(point.handleIn) : undefined,
+          handleOut: point.handleOut ? rotatePoint(point.handleOut) : undefined
+        }))
+      };
+      const center = rotatePoint({x:shape.x + shape.w / 2,y:shape.y + shape.h / 2});
+      return {
+        ...shape,
+        x: center.x - shape.w / 2,
+        y: center.y - shape.h / 2,
+        rotation: Math.max(-360, Math.min(360, (shape.rotation || 0) + delta))
+      };
+    }));
+  }
+  function mirrorSelection(axis: "horizontal" | "vertical") {
+    const ids = selectedTransformIds();
+    const targets = shapes.filter(shape => ids.has(shape.id));
+    if (!targets.length) return;
+    const bounds = selectionBounds(targets);
+    const center = axis === "horizontal"
+      ? (bounds.left + bounds.right) / 2
+      : (bounds.top + bounds.bottom) / 2;
+    const mirrorPoint = (point: {x:number;y:number}) => axis === "horizontal"
+      ? {x:2 * center - point.x,y:point.y}
+      : {x:point.x,y:2 * center - point.y};
+    setShapes(items => items.map(shape => {
+      if (!ids.has(shape.id)) return shape;
+      const isPath = (shape.kind === "curve" || shape.kind === "freehand") && !!shape.points?.length;
+      if (isPath) return {
+        ...shape,
+        points: shape.points!.map(point => ({
+          ...point,
+          ...mirrorPoint(point),
+          handleIn: point.handleIn ? mirrorPoint(point.handleIn) : undefined,
+          handleOut: point.handleOut ? mirrorPoint(point.handleOut) : undefined
+        }))
+      };
+      const objectCenter = mirrorPoint({x:shape.x + shape.w / 2,y:shape.y + shape.h / 2});
+      return {
+        ...shape,
+        x: objectCenter.x - shape.w / 2,
+        y: objectCenter.y - shape.h / 2,
+        ...(axis === "horizontal" ? {flipX: !shape.flipX} : {flipY: !shape.flipY})
+      };
+    }));
   }
   function scaleSelection(percent: number) {
     const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
@@ -748,8 +829,8 @@ export default function VectorTool() {
       <label className="tool-hint">Толщина обводки всех <input className="tool-input" type="number" min="1" max="100" defaultValue={3} onChange={e=>updateSelection({strokeWidth:Math.max(1,Math.min(100,Number(e.target.value)))})}/></label>
       <button className="tool-btn" onClick={()=>updateSelection({flipX:undefined})}>Сбросить отражение X</button>
       <button className="tool-btn" onClick={()=>updateSelection({flipY:undefined})}>Сбросить отражение Y</button>
-      <button className="tool-btn" onClick={()=>{setShapes(items=>items.map(shape=>selectedIds.includes(shape.id)?{...shape,flipX:!shape.flipX}:shape));}}>Отразить всё по горизонтали</button>
-      <button className="tool-btn" onClick={()=>{setShapes(items=>items.map(shape=>selectedIds.includes(shape.id)?{...shape,flipY:!shape.flipY}:shape));}}>Отразить всё по вертикали</button>
+      <button className="tool-btn" onClick={()=>mirrorSelection("horizontal")}>Отразить группу по горизонтали</button>
+      <button className="tool-btn" onClick={()=>mirrorSelection("vertical")}>Отразить группу по вертикали</button>
       <button className="tool-btn" onClick={()=>transformSelectionRotation(-15)}>Повернуть все −15°</button>
       <button className="tool-btn" onClick={()=>transformSelectionRotation(15)}>Повернуть все +15°</button>
       <label className="tool-hint">Масштаб группы, % <input className="tool-input" type="number" min="10" max="400" step="5" value={scalePercent} onChange={e=>setScalePercent(Math.max(10,Math.min(400,Number(e.target.value)||10)))}/></label>
