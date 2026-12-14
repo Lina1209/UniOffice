@@ -303,6 +303,7 @@ export default function PhotoTool() {
   }
   function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
+  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, adjustments:{brightness,contrast,saturate,gray,rotate}, selection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
@@ -394,7 +395,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
-      <button className="tool-btn" disabled={!base} onClick={saveProject}>Сохранить как…</button>
+      <button className="tool-btn" disabled={!base} onClick={()=>void saveCurrentProject()}>Сохранить</button><button className="tool-btn" disabled={!base} onClick={()=>void saveProject()}>Сохранить как…</button>
       <span className="tool-hint" role="status">{saveStatus}</span>
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
