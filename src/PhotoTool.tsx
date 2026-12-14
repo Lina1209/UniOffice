@@ -90,7 +90,7 @@ export default function PhotoTool() {
               (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
               Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
               (layer.type !== "image" || typeof layer.src === "string"))) {
-          const validIds = new Set(saved.layers.map((layer: any) => layer.id));
+          const validIds = new Set<string>(saved.layers.map((layer: any) => layer.id));
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
           setSelectedId(saved.layers[0].id);
@@ -385,7 +385,7 @@ export default function PhotoTool() {
         if (!validLayers || !validStrokes || !project.layers.some((layer: any) => layer.type === "image")) {
           throw new Error("В проекте обнаружены повреждённые данные.");
         }
-        const ids = new Set(project.layers.map((layer: any) => layer.id));
+        const ids = new Set<string>(project.layers.map((layer: any) => layer.id));
         const safeStrokes = normalizeStrokes(project.strokes, ids);
         const nextLayers = project.layers as Layer[];
         setLayers(nextLayers);
