@@ -116,7 +116,7 @@ export default function LayoutTool(){
   };
   reader.readAsText(file);
  }
- useEffect(()=>{if(!ready)return;const file=consumeAssetForEditor("layout");if(file)importLayeredSvg(file);},[ready]);
+ useEffect(()=>{if(!ready)return;const file=consumeAssetForEditor("layout");if(file){if(/\\.unilayout\\.json$/i.test(file.name))openProjectFile(file);else importLayeredSvg(file);}},[ready]);
 
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
