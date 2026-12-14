@@ -82,7 +82,31 @@ export default function LayoutTool(){
       imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*Math.max(1,textContent.split("\n").length)*1.35),page,fontSize:size,color,align,fontFamily,fontWeight,fontStyle});
      }
     });
-    if(!imported.length)throw new Error("В SVG нет встроенных изображений или текстовых объектов для переноса.");
+    if(!imported.length && root.querySelector("path,rect,circle,ellipse,line,polygon,polyline,use")) {
+     // Preserve vector-only artwork from UniVector as a scalable SVG image block.
+     // Strip executable/remote content before embedding the SVG into the project.
+     const safeRoot=root.cloneNode(true) as Element;
+     safeRoot.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video,style").forEach(element=>{
+      if(element.localName!=="style" || /@import|url\\(\\s*https?:/i.test(element.textContent||""))element.remove();
+     });
+     Array.from(safeRoot.querySelectorAll("*")).forEach(element=>{
+      Array.from(element.attributes).forEach(attribute=>{
+       const name=attribute.name.toLowerCase(),value=attribute.value.trim();
+       if(name.startsWith("on")){element.removeAttribute(attribute.name);return;}
+       if((name==="href"||name==="xlink:href") && value && !value.startsWith("#") && !/^data:image\\/(png|jpeg|jpg|webp|gif|svg\\+xml);base64,/i.test(value)){
+        if(element.localName==="image")element.remove();else element.removeAttribute(attribute.name);
+       }
+       if(name==="style" && /url\\(\\s*(?!#)/i.test(value))element.removeAttribute(attribute.name);
+      });
+     });
+     const serialized=new XMLSerializer().serializeToString(safeRoot);
+     const bytes=new TextEncoder().encode(serialized);let binary="";
+     for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+     const src="data:image/svg+xml;base64,"+btoa(binary);
+     const id=baseId+1;
+     imported.push({id,type:"image",text:"Векторный объект SVG",src,imageFit:"contain",x:ox,y:oy,width:vb[2]*scale,height:vb[3]*scale,page,fontSize:16,color:"#263044",align:"left"});
+    }
+    if(!imported.length)throw new Error("В SVG нет встроенных изображений, текстовых или поддерживаемых векторных объектов для переноса.");
     setBlocks(current=>[...current,...imported]);setSelected(imported[0].id);setSaveState("Импортировано объектов: "+imported.length);
    }catch(error){window.alert(error instanceof Error?error.message:"Не удалось импортировать SVG.");}
   };
