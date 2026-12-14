@@ -770,7 +770,9 @@ export default function VectorTool() {
   }
 
 
-  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>selectedTransformIds().has(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{
+  const aiSelectedIds = selectedTransformIds();
+
+  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>aiSelectedIds.has(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{
       if(action.type==="add_text_object"&&typeof action.text==="string"){
         const id=Math.max(Date.now(),...shapes.map(shape=>shape.id+1));
         setShapes(current=>[...current,{id,kind:"text",x:80,y:80,w:300,h:70,color,fillColor:"transparent",fillEnabled:false,strokeEnabled:false,text:action.text!,opacity:1,strokeWidth:1}]);
