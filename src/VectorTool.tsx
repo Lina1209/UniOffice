@@ -249,7 +249,7 @@ export default function VectorTool() {
 
   function pathData(shape: Shape) {
     const pts = shape.points || [];
-    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}${shape.closed ? " Z" : ""}`;
+    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}${pts.slice(4).map(p => ` L ${p.x} ${p.y}`).join("")}${shape.closed ? " Z" : ""}`;
     return pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + (shape.closed ? " Z" : "");
   }
   function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
@@ -480,7 +480,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
       {shapes.find(shape => shape.id === selected)?.kind === "curve" && <button className="tool-btn" onClick={() => updateSelected({points:[...(shapes.find(shape => shape.id === selected)?.points || [])].reverse()})}>Развернуть кривую</button>}
-      {shapes.find(shape => shape.id === selected)?.kind === "freehand" && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= 2}>Удалить выбранный узел</button><button className="tool-btn" onClick={()=>updateSelected({closed:!shapes.find(shape=>shape.id===selected)?.closed})}>{shapes.find(shape=>shape.id===selected)?.closed?"Открыть контур":"Замкнуть контур"}</button></>}
+      {(shapes.find(shape => shape.id === selected)?.kind === "freehand" || shapes.find(shape => shape.id === selected)?.kind === "curve") && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= (shapes.find(shape => shape.id === selected)?.kind === "curve" ? 4 : 2)}>Удалить выбранный узел</button><button className="tool-btn" disabled={!selectedNode || selectedNode.id !== selected} onClick={()=>selectedNode&&setNodeMode(selectedNode.index,"corner")}>Угловой узел</button><button className="tool-btn" disabled={!selectedNode || selectedNode.id !== selected} onClick={()=>selectedNode&&setNodeMode(selectedNode.index,"smooth")}>Плавный узел</button><button className="tool-btn" onClick={()=>updateSelected({closed:!shapes.find(shape=>shape.id===selected)?.closed})}>{shapes.find(shape=>shape.id===selected)?.closed?"Открыть контур":"Замкнуть контур"}</button></>}
       <button className="tool-btn" onClick={() => { setSelected(null); setSelectedIds([]); }}>Снять выделение</button>
       <label className="tool-hint">X <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.x ?? 0)} onChange={e => updateSelected({x:Number(e.target.value)})}/></label>
       <label className="tool-hint">Y <input className="tool-input" type="number" value={Math.round(shapes.find(shape => shape.id === selected)?.y ?? 0)} onChange={e => updateSelected({y:Number(e.target.value)})}/></label>
