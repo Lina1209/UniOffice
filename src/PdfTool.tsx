@@ -218,7 +218,7 @@ export default function PdfTool() {
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
-\n      <div className="pdf-search-bar">
+      <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
         <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
         <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
