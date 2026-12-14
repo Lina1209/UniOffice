@@ -169,6 +169,32 @@ export default function PdfTool() {
   }
 
 
+  async function createPdfFromImages(files: FileList | File[]) {
+    const images = Array.from(files).filter(file => ["image/png", "image/jpeg"].includes(file.type));
+    if (!images.length) { setNote("Выберите изображения PNG или JPEG."); return; }
+    if (images.length > 100) { setNote("За один раз можно добавить не более 100 изображений."); return; }
+    setBusy(true);
+    try {
+      const doc = await PDFDocument.create();
+      for (const file of images) {
+        const data = new Uint8Array(await file.arrayBuffer());
+        const image = file.type === "image/png" ? await doc.embedPng(data) : await doc.embedJpg(data);
+        const pageWidth = 595.28, pageHeight = 841.89, margin = 28;
+        const scale = Math.min((pageWidth - margin * 2) / image.width, (pageHeight - margin * 2) / image.height);
+        const width = image.width * scale, height = image.height * scale;
+        const pdfPage = doc.addPage([pageWidth, pageHeight]);
+        pdfPage.drawImage(image, { x: (pageWidth - width) / 2, y: (pageHeight - height) / 2, width, height });
+      }
+      const output = await doc.save();
+      const name = images.length === 1 ? images[0].name.replace(/\.(png|jpe?g)$/i, "") + ".pdf" : "unioffice-images.pdf";
+      setBytes(output); setFileName(name); setPages(images.length); setPage(1);
+      setNotes([]); setMatches([]); setMatchIndex(0); setQuery("");
+      await save(output, name);
+      setNote("Создан PDF из " + images.length + " изображений. Каждое изображение размещено на отдельной странице.");
+    } catch { setNote("Не удалось создать PDF. Проверьте формат и размер изображений."); }
+    finally { setBusy(false); }
+  }
+
   async function load(f: File) {
     setBusy(true);
     try {
@@ -486,6 +512,7 @@ export default function PdfTool() {
   return <div className="tool-wrap">
     <div className="toolbar-line">
       <button className="tool-btn primary" onClick={() => input.current?.click()}>Открыть PDF</button>
+      <label className="tool-btn">Создать PDF из изображений<input hidden type="file" accept="image/png,image/jpeg" multiple disabled={busy} onChange={e => { const files=e.currentTarget.files; if(files?.length) void createPdfFromImages(files); e.currentTarget.value=""; }} /></label>
       <input ref={input} hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && load(e.target.files[0])} />
       <span className="tool-hint">{note} {saveStatus}</span>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) void openProjectFile(file); e.currentTarget.value=""; }} />
