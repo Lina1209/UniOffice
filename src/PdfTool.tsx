@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
@@ -206,7 +206,7 @@ export default function PdfTool() {
     setNoteText("");
   }
 
-  async function placePdfAnnotation(event: React.MouseEvent<HTMLCanvasElement>) {
+  async function placePdfAnnotation(event: MouseEvent<HTMLCanvasElement>) {
     if (!bytes || annotationMode === "none" || busy) return;
     const element = event.currentTarget;
     const rect = element.getBoundingClientRect();
