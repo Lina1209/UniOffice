@@ -56,9 +56,10 @@ const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PhotoTool() {
   const [layers, setLayers] = useState<Layer[]>([]);
-  const layerUndo = useRef<Layer[][]>([]);
-  const layerRedo = useRef<Layer[][]>([]);
-  const previousLayers = useRef<Layer[] | null>(null);
+  type PhotoHistorySnapshot = { layers: Layer[]; brightness: number; contrast: number; saturate: number; gray: number; rotate: number };
+  const layerUndo = useRef<PhotoHistorySnapshot[]>([]);
+  const layerRedo = useRef<PhotoHistorySnapshot[]>([]);
+  const previousDocument = useRef<PhotoHistorySnapshot | null>(null);
   const skipLayerHistory = useRef(false);
   const [, refreshLayerHistory] = useState(0);
   const [selectedId, setSelectedId] = useState("");
@@ -85,36 +86,50 @@ export default function PhotoTool() {
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
 
+  const currentHistorySnapshot = (): PhotoHistorySnapshot => ({ layers, brightness, contrast, saturate, gray, rotate });
+
   useEffect(() => {
+    const current = currentHistorySnapshot();
     if (skipLayerHistory.current) {
       skipLayerHistory.current = false;
-      previousLayers.current = layers;
+      previousDocument.current = current;
       refreshLayerHistory(value => value + 1);
       return;
     }
-    if (previousLayers.current && previousLayers.current !== layers) {
-      layerUndo.current = [...layerUndo.current.slice(-49), previousLayers.current];
+    const previous = previousDocument.current;
+    if (previous && (previous.layers !== layers || previous.brightness !== brightness ||
+      previous.contrast !== contrast || previous.saturate !== saturate || previous.gray !== gray || previous.rotate !== rotate)) {
+      layerUndo.current = [...layerUndo.current.slice(-49), previous];
       layerRedo.current = [];
       refreshLayerHistory(value => value + 1);
     }
-    previousLayers.current = layers;
-  }, [layers]);
+    previousDocument.current = current;
+  }, [layers, brightness, contrast, saturate, gray, rotate]);
+
+  function applyHistorySnapshot(snapshot: PhotoHistorySnapshot) {
+    setLayers(snapshot.layers);
+    setBrightness(snapshot.brightness);
+    setContrast(snapshot.contrast);
+    setSaturate(snapshot.saturate);
+    setGray(snapshot.gray);
+    setRotate(snapshot.rotate);
+  }
 
   function undoLayerChange() {
     const previous = layerUndo.current.pop();
     if (!previous) return;
-    layerRedo.current = [...layerRedo.current.slice(-49), layers];
+    layerRedo.current = [...layerRedo.current.slice(-49), currentHistorySnapshot()];
     skipLayerHistory.current = true;
-    setLayers(previous);
+    applyHistorySnapshot(previous);
     refreshLayerHistory(value => value + 1);
   }
 
   function redoLayerChange() {
     const next = layerRedo.current.pop();
     if (!next) return;
-    layerUndo.current = [...layerUndo.current.slice(-49), layers];
+    layerUndo.current = [...layerUndo.current.slice(-49), currentHistorySnapshot()];
     skipLayerHistory.current = true;
-    setLayers(next);
+    applyHistorySnapshot(next);
     refreshLayerHistory(value => value + 1);
   }
 
@@ -647,8 +662,8 @@ export default function PhotoTool() {
           <h4>Слои</h4>
           <p className="tool-hint">Выберите несколько слоёв с Shift или Ctrl/⌘, затем сгруппируйте. Перемещение одного участника перемещает всю группу.</p>
           <div className="toolbar-line">
-            <button className="tool-btn" onClick={undoLayerChange} disabled={!layerUndo.current.length}>Отменить изменение слоя</button>
-            <button className="tool-btn" onClick={redoLayerChange} disabled={!layerRedo.current.length}>Повторить изменение слоя</button>
+            <button className="tool-btn" onClick={undoLayerChange} disabled={!layerUndo.current.length}>Отменить изменение</button>
+            <button className="tool-btn" onClick={redoLayerChange} disabled={!layerRedo.current.length}>Повторить изменение</button>
           </div>
           <div className="photo-layer-list">
             {[...layers].reverse().map(layer => <div className={`photo-layer-row ${selectedLayerIds.includes(layer.id) ? "active" : ""}`} key={layer.id}>
