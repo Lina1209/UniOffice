@@ -465,7 +465,7 @@ export default function VectorTool() {
     setShapes(items => items.map(shape => shape.id === selected ? { ...shape, ...patch } : shape));
   }
   function updateSelection(patch: Partial<Shape>) {
-    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const ids = selectedTransformIds();
     if (!ids.size) return;
     setShapes(items => items.map(shape => ids.has(shape.id) ? { ...shape, ...patch } : shape));
   }
@@ -868,7 +868,7 @@ export default function VectorTool() {
     </div>}
     {selected !== null && <div className="toolbar-line">
       <button className="tool-btn danger" onClick={() => { const ids = Array.from(selectedTransformIds()); setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedTransformIds().size})</button>
-      <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
+      <button className="tool-btn" onClick={() => updateSelection({color,fillColor:color,strokeColor:color})}>Применить цвет к выделению</button>
       <button className="tool-btn" onClick={duplicateSelected}>Дублировать</button>
       <button className="tool-btn" onClick={() => alignSelected("left")}>По левому краю</button>
       <button className="tool-btn" onClick={() => alignSelected("center")}>По центру X</button>
