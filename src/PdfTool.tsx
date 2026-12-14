@@ -29,6 +29,8 @@ export default function PdfTool() {
   const [signatureMode, setSignatureMode] = useState(false);
   const [formMode, setFormMode] = useState<"none" | "text" | "checkbox">("none");
   const [formFieldName, setFormFieldName] = useState("text_field");
+  const [existingFormFields, setExistingFormFields] = useState<Array<{name:string;kind:string;value:string|boolean}>>([]);
+  const [formValues, setFormValues] = useState<Record<string,string|boolean>>({});
   const signatureCanvas = useRef<HTMLCanvasElement>(null);
   const signatureDrawing = useRef(false);
   const signatureLastPoint = useRef<{x:number;y:number}|null>(null);
@@ -71,6 +73,54 @@ export default function PdfTool() {
     }, 700);
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
+
+  useEffect(() => {
+    let active = true;
+    if (!bytes) { setExistingFormFields([]); setFormValues({}); return; }
+    (async () => {
+      try {
+        const doc = await PDFDocument.load(bytes);
+        const fields = doc.getForm().getFields().map((field: any) => {
+          const name = field.getName();
+          const kind = field.constructor?.name || "PDFField";
+          let value: string | boolean = "";
+          if (kind === "PDFCheckBox") value = field.isChecked();
+          else if (kind === "PDFTextField") value = field.getText() || "";
+          else if (kind === "PDFDropdown" || kind === "PDFOptionList" || kind === "PDFRadioGroup") value = (field.getSelected?.() || [])[0] || "";
+          return {name,kind,value};
+        });
+        if (active) {
+          setExistingFormFields(fields);
+          setFormValues(Object.fromEntries(fields.map((field:any)=>[field.name,field.value])));
+        }
+      } catch { if (active) { setExistingFormFields([]); setFormValues({}); } }
+    })();
+    return () => { active = false; };
+  }, [bytes]);
+
+  async function saveFormValues() {
+    if (!bytes || busy || !existingFormFields.length) return;
+    setBusy(true);
+    try {
+      const doc = await PDFDocument.load(bytes);
+      const form = doc.getForm();
+      for (const item of existingFormFields) {
+        const field: any = form.getField(item.name);
+        const value = formValues[item.name];
+        if (item.kind === "PDFTextField") field.setText(String(value ?? ""));
+        else if (item.kind === "PDFCheckBox") value ? field.check() : field.uncheck();
+        else if (item.kind === "PDFDropdown" || item.kind === "PDFOptionList" || item.kind === "PDFRadioGroup") {
+          if (String(value ?? "")) field.select(String(value));
+        }
+      }
+      form.updateFieldAppearances();
+      const updated = await doc.save();
+      setBytes(updated);
+      await save(updated, fileName.replace(/\\.pdf$/i, "") + "-filled.pdf");
+      setNote("Заполненные поля сохранены в PDF.");
+    } catch { setNote("Не удалось сохранить форму. Проверьте обязательные поля и допустимые варианты."); }
+    finally { setBusy(false); }
+  }
 
   async function saveCurrentProject() { if(!bytes)return; try { await saveLocalProject("unipdf:current",{format:"unipdf-project-v1",bytes:bytes.slice(),fileName,page,notes,updatedAt:new Date().toISOString()});setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProjectFile() {
@@ -420,6 +470,18 @@ export default function PdfTool() {
         {signatureMode && <span className="tool-hint">Нажмите на странице в месте для подписи.</span>}
       </div>
       <div className="toolbar-line" style={{alignItems:"center",flexWrap:"wrap"}}>
+      {existingFormFields.length > 0 && <section className="pdf-notes-panel" style={{margin:"12px 0",padding:12}}>
+        <h4>Заполнение существующей PDF-формы ({existingFormFields.length})</h4>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10}}>
+          {existingFormFields.map(field=><label key={field.name} style={{display:"grid",gap:4}}>
+            <span>{field.name} <small>({field.kind.replace("PDF","")})</small></span>
+            {field.kind==="PDFCheckBox"
+              ? <input type="checkbox" checked={Boolean(formValues[field.name])} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.checked}))}/>
+              : <input value={String(formValues[field.name]??"")} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.value}))} />}
+          </label>)}
+        </div>
+        <button className="tool-btn primary" disabled={busy} onClick={()=>void saveFormValues()} style={{marginTop:10}}>Сохранить заполненную форму</button>
+      </section>}
         <strong>Поля PDF-форм</strong>
         <input aria-label="Основа имени текстового поля" value={formFieldName} onChange={e=>setFormFieldName(e.target.value)} placeholder="Имя поля" style={{width:150}} />
         <button className={"tool-btn "+(formMode==="text"?"primary":"")} disabled={busy} onClick={()=>{setFormMode(v=>v==="text"?"none":"text");setAnnotationMode("none");setSignatureMode(false);}}>＋ Текстовое поле</button>
