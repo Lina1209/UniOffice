@@ -93,7 +93,7 @@ export default function LayoutTool(){
      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(block.width*2));canvas.height=Math.max(1,Math.ceil(block.height*2));
      const ctx=canvas.getContext("2d");if(!ctx)continue;
      ctx.scale(2,2);ctx.fillStyle=block.color;ctx.font=` ${block.fontSize}px Arial, sans-serif`;ctx.textBaseline="top";ctx.textAlign=block.align;
-     const lines:string[]=[];for(const paragraph of block.text.split("\\n")){let line="";for(const word of paragraph.split(/\\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>Math.max(20,block.width-12)){lines.push(line);line=word}else line=next;}lines.push(line);}
+     const lines:string[]=[];for(const paragraph of block.text.split(/\r?\n/)){let line="";for(const word of paragraph.split(/\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>Math.max(20,block.width-12)){lines.push(line);line=word}else line=next;}lines.push(line);}
      const lineHeight=block.fontSize*1.45;const anchor=block.align==="center"?block.width/2:block.align==="right"?block.width-6:6;
      lines.forEach((line,index)=>{if(index*lineHeight<block.height)ctx.fillText(line,anchor,index*lineHeight,Math.max(20,block.width-12));});
      const png=await new Promise<Uint8Array>((resolve,reject)=>canvas.toBlob(async blob=>{if(!blob){reject(new Error("Не удалось подготовить текст"));return;}resolve(new Uint8Array(await blob.arrayBuffer()));},"image/png"));
