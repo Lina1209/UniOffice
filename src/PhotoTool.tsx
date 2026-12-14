@@ -16,6 +16,8 @@ type Layer = {
   height?: number;
   sourceWidth?: number;
   rotation?: number;
+  flipX?: boolean;
+  flipY?: boolean;
   fontSize?: number;
   color?: string;
   opacity: number;
@@ -194,6 +196,7 @@ export default function PhotoTool() {
           const textHeight = (layer.fontSize || 42) * 1.6;
           ctx.translate(layer.x + layer.width / 2, layer.y + textHeight / 2);
           ctx.rotate((layer.rotation || 0) * Math.PI / 180);
+          ctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
           ctx.font = `600 ${layer.fontSize || 42}px Arial, sans-serif`;
           ctx.fillStyle = layer.color || "#ffffff";
           ctx.textBaseline = "top";
