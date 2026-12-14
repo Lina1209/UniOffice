@@ -4,6 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
+import { applySvgAncestorTransforms } from "./svgTransforms";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -248,8 +249,9 @@ export default function VectorTool() {
             default: return {id,kind:"rect",x:0,y:0,w:1,h:1,color};
           }
         });
-        setShapes(current => [...current, ...imported]); setSelected(imported[0]?.id ?? null);
-        setSaveStatus("SVG импортирован: " + imported.length + " объектов");
+        const transformed = imported.map((shape, index) => applySvgAncestorTransforms(shape, nodes[index]));
+        setShapes(current => [...current, ...transformed]); setSelected(transformed[0]?.id ?? null);
+        setSaveStatus("SVG импортирован: " + transformed.length + " объектов");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось импортировать SVG."); }
     };
     reader.readAsText(file);
