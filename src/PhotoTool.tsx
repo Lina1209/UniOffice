@@ -39,7 +39,7 @@ export default function PhotoTool() {
   const [saturate, setSaturate] = useState(100);
   const [gray, setGray] = useState(0);
   const [rotate, setRotate] = useState(0);
-  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "move" | "resize" | "object">("brush");
+  const [tool, setTool] = useState<"brush" | "eraser" | "select" | "lasso" | "move" | "resize" | "object">("brush");
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
