@@ -5,7 +5,7 @@ import AIAssistant from "./AIAssistant";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
@@ -245,12 +245,63 @@ export default function VectorTool() {
     setSelectedNode(null);
   }
 
-  function setNodeMode(index: number, mode: "corner" | "smooth") { if (selected === null) return; const shape = shapes.find(item => item.id === selected); if (!shape || !shape.points || index < 0 || index >= shape.points.length) return; const pts = shape.points.map(p => ({...p})); const current = pts[index]; if (mode === "smooth" && pts.length >= 3) { const prev = pts[Math.max(0,index-1)], next = pts[Math.min(pts.length-1,index+1)]; const dx = next.x-prev.x, dy = next.y-prev.y; const len = Math.hypot(dx,dy)||1; const radius = Math.min(24,len/4); pts[index] = {...current, x:current.x, y:current.y}; (pts[index] as any).smooth = true; (pts[index] as any).handleIn = {x:current.x-dx/len*radius,y:current.y-dy/len*radius}; (pts[index] as any).handleOut = {x:current.x+dx/len*radius,y:current.y+dy/len*radius}; } else { (pts[index] as any).smooth = false; delete (pts[index] as any).handleIn; delete (pts[index] as any).handleOut; } updateSelected({points:pts}); }
+  function setNodeMode(index: number, mode: "corner" | "smooth") {
+    if (selected === null) return;
+    const shape = shapes.find(item => item.id === selected);
+    if (!shape?.points || index < 0 || index >= shape.points.length) return;
+    const pts = shape.points.map(point => ({ ...point }));
+    const current = pts[index];
+    if (mode === "smooth") {
+      const previous = pts[Math.max(0, index - 1)];
+      const next = pts[Math.min(pts.length - 1, index + 1)];
+      const dx = next.x - previous.x;
+      const dy = next.y - previous.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const radius = Math.max(8, Math.min(48, length / 4));
+      const tangent = { x: dx / length, y: dy / length };
+      pts[index] = {
+        ...current,
+        smooth: true,
+        handleIn: { x: current.x - tangent.x * radius, y: current.y - tangent.y * radius },
+        handleOut: { x: current.x + tangent.x * radius, y: current.y + tangent.y * radius }
+      };
+    } else {
+      pts[index] = { ...current, smooth: false, handleIn: undefined, handleOut: undefined };
+    }
+    updateSelected({ points: pts });
+  }
 
   function pathData(shape: Shape) {
     const pts = shape.points || [];
-    if (shape.kind === "curve" && pts.length >= 4) return `M ${pts[0].x} ${pts[0].y} C ${pts[1].x} ${pts[1].y}, ${pts[2].x} ${pts[2].y}, ${pts[3].x} ${pts[3].y}${pts.slice(4).map(p => ` L ${p.x} ${p.y}`).join("")}${shape.closed ? " Z" : ""}`;
-    return pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + (shape.closed ? " Z" : "");
+    if (shape.kind === "curve" && pts.length >= 4) {
+      const start = pts[0];
+      const firstControl = pts[0].smooth && pts[0].handleOut ? pts[0].handleOut : pts[1];
+      const end = pts[3];
+      const secondControl = end.smooth && end.handleIn ? end.handleIn : pts[2];
+      let path = `M ${start.x} ${start.y} C ${firstControl.x} ${firstControl.y}, ${secondControl.x} ${secondControl.y}, ${end.x} ${end.y}`;
+      let previous = end;
+      for (const point of pts.slice(4)) {
+        if (previous.smooth || point.smooth) {
+          const previousHandle = previous.handleOut || previous;
+          const pointHandle = point.handleIn || point;
+          path += ` C ${previousHandle.x} ${previousHandle.y}, ${pointHandle.x} ${pointHandle.y}, ${point.x} ${point.y}`;
+        } else {
+          path += ` L ${point.x} ${point.y}`;
+        }
+        previous = point;
+      }
+      return path + (shape.closed ? " Z" : "");
+    }
+    return pts.map((point, index) => {
+      if (index === 0) return `M ${point.x} ${point.y}`;
+      const previous = pts[index - 1];
+      if (previous.smooth || point.smooth) {
+        const c1 = previous.handleOut || previous;
+        const c2 = point.handleIn || point;
+        return `C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${point.x} ${point.y}`;
+      }
+      return `L ${point.x} ${point.y}`;
+    }).join(" ") + (shape.closed ? " Z" : "");
   }
   function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
     if (tool !== "freehand" || (event.target as Element).tagName !== "svg") return;
