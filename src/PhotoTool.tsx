@@ -265,6 +265,37 @@ export default function PhotoTool() {
     setLayers(current => current.map(layer => layer.id === selectedId ? { ...layer, ...patch } : layer));
   }
 
+  function duplicateSelected() {
+    if (!selected || selected.id === base?.id) return;
+    const copy: Layer = { ...selected, id: makeId(), name: selected.name + " — копия", x: selected.x + 16, y: selected.y + 16, maskRect: selected.maskRect ? { ...selected.maskRect } : undefined, maskPolygon: selected.maskPolygon?.map(point => ({ ...point })) };
+    setLayers(current => [...current, copy]);
+    setSelectedId(copy.id);
+  }
+
+  useEffect(() => {
+    function handleLayerKeys(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+        if (!selected || selected.id === base?.id) return;
+        event.preventDefault();
+        duplicateSelected();
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selected && selected.id !== base?.id) {
+        event.preventDefault();
+        setLayers(current => current.filter(layer => layer.id !== selected.id));
+        setSelectedId(base?.id || "");
+      } else if (selected && selected.id !== base?.id && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        setLayers(current => current.map(layer => layer.id === selected.id ? { ...layer, x: Math.max(0, layer.x + dx), y: Math.max(0, layer.y + dy) } : layer));
+      }
+    }
+    window.addEventListener("keydown", handleLayerKeys);
+    return () => window.removeEventListener("keydown", handleLayerKeys);
+  }, [selected, base?.id]);
+
   function moveLayer(direction: -1 | 1) {
     setLayers(current => {
       const index = current.findIndex(layer => layer.id === selectedId);
@@ -473,6 +504,7 @@ export default function PhotoTool() {
         const file = event.target.files?.[0]; if (file) readImage(file, false); event.currentTarget.value = "";
       }} /></label>
       <button className="tool-btn" disabled={!base} onClick={addText}>＋ Текстовый слой</button>
+      <button className="tool-btn" disabled={!selected || selected.id === base?.id} onClick={duplicateSelected}>Дублировать слой</button>
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Прямоугольное выделение</button>
@@ -505,6 +537,7 @@ export default function PhotoTool() {
             </div>)}
           </div>
           <div className="toolbar-line">
+            <button className="tool-btn" onClick={duplicateSelected} disabled={!selected || selected.id === base.id}>Дублировать</button>
             <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id}>Ниже</button>
             <button className="tool-btn" onClick={() => moveLayer(1)} disabled={!selected || selected.id === base.id}>Выше</button>
           </div>
