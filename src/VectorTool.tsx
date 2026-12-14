@@ -260,7 +260,8 @@ export default function VectorTool() {
           groupMembers.set(group, members);
         });
         const groupIds = new Map<Element, number>();
-        Array.from(groupMembers.keys()).forEach((group, index) => groupIds.set(group, baseId + 2001 + index));
+        const nextGroupId = Math.max(Date.now(), ...shapes.map(shape => shape.groupId || 0)) + 1;
+        Array.from(groupMembers.keys()).forEach((group, index) => groupIds.set(group, nextGroupId + index));
         const importedWithGroups = transformed.map((shape, index) => {
           const group = nodes[index].parentElement?.closest("g");
           const members = group ? groupMembers.get(group) : undefined;
