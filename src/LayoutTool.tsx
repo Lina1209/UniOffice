@@ -60,7 +60,7 @@ export default function LayoutTool(){
      const id=Date.now()+index;
      if(node.localName==="image"){
       const src=node.getAttribute("href")||node.getAttributeNS("http://www.w3.org/1999/xlink","href")||"";
-      if(!/^data:image\\/(png|jpeg|jpg|webp|gif|svg\\+xml);base64,/i.test(src))return;
+      if(!/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(src))return;
       const x=(num("x",0)-vb[0])*scale,y=(num("y",0)-vb[1])*scale;
       imported.push({id,type:"image",text:"Импортированное изображение",src,imageFit:"contain",x,y,width:Math.max(20,num("width",120)*scale),height:Math.max(20,num("height",100)*scale),page,fontSize:16,color:"#263044",align:"left"});
      }else{
