@@ -6,6 +6,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 import { applySvgAncestorTransforms } from "./svgTransforms";
 import { consumeAssetForEditor } from "./assetHandoff";
+import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -550,6 +551,16 @@ export default function VectorTool() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "unioffice-vector.svg"; a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function saveSvgToLibrary() {
+    if (!svg.current) return;
+    const copy=svg.current.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute("xmlns","http://www.w3.org/2000/svg");
+    copy.querySelectorAll(".vector-selection,.vector-node,.vector-handle").forEach(el=>el.remove());
+    try {
+      await saveBlobToSharedLibrary(new Blob([new XMLSerializer().serializeToString(copy)],{type:"image/svg+xml;charset=utf-8"}),(projectTitle||"unioffice-vector")+".svg");
+      window.alert("SVG сохранён в общей библиотеке материалов.");
+    } catch(error) { window.alert(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."); }
   }
   function exportPng() {
     if (!svg.current) return;
@@ -1121,6 +1132,7 @@ export default function VectorTool() {
       <span className="tool-hint">{saveStatus}</span>
       <button className="tool-btn primary" onClick={add} disabled={tool === "freehand"}>Добавить объект</button>
       <button className="tool-btn" onClick={() => document.getElementById("univector-svg-import")?.click()}>Импорт SVG</button>\n      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
+      <button className="tool-btn" onClick={saveSvgToLibrary} disabled={!shapes.length}>В общую библиотеку</button>
       <button className="tool-btn" onClick={exportPng} disabled={!shapes.length}>Экспорт PNG</button>
       <button className="tool-btn" onClick={() => { setShapes([]); setSelected(null); }}>Очистить</button>
     </div>
