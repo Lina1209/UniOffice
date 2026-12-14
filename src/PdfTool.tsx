@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PDFDocument, degrees } from "pdf-lib";
+import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
@@ -22,6 +22,8 @@ export default function PdfTool() {
   const [matchIndex, setMatchIndex] = useState(0);
   const [searching, setSearching] = useState(false);
   const [noteText, setNoteText] = useState("");
+  const [annotationMode, setAnnotationMode] = useState<"none" | "text" | "highlight">("none");
+  const [annotationText, setAnnotationText] = useState("Комментарий");
   const [aiPageText, setAiPageText] = useState("");
   const [notes, setNotes] = useState<PdfNote[]>([]);
   const [storageReady, setStorageReady] = useState(false);
@@ -204,6 +206,37 @@ export default function PdfTool() {
     setNoteText("");
   }
 
+  async function placePdfAnnotation(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (!bytes || annotationMode === "none" || busy) return;
+    const element = event.currentTarget;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const xRatio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const yRatio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    setBusy(true);
+    try {
+      const doc = await PDFDocument.load(bytes);
+      const target = doc.getPage(page - 1);
+      const { width, height } = target.getSize();
+      const x = xRatio * width;
+      const y = (1 - yRatio) * height;
+      if (annotationMode === "highlight") {
+        target.drawRectangle({ x: Math.max(0, Math.min(width - 2, x)), y: Math.max(0, Math.min(height - 16, y - 5)), width: Math.min(120, width - x), height: 18, color: rgb(1, 0.88, 0.12), opacity: 0.34, borderOpacity: 0 });
+      } else {
+        const value = annotationText.trim();
+        if (!value) { setNote("Введите текст комментария перед размещением."); return; }
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        target.drawText(value.slice(0, 500), { x: Math.max(4, Math.min(width - 8, x)), y: Math.max(4, Math.min(height - 14, y)), size: 12, font, color: rgb(0.72, 0.08, 0.08), maxWidth: Math.max(40, width - x - 8) });
+      }
+      const updated = await doc.save();
+      setBytes(updated);
+      await save(updated, fileName.replace(/\\.pdf$/i, "") + "-annotated.pdf");
+      setNote(annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
+      setAnnotationMode("none");
+    } catch { setNote("Не удалось добавить аннотацию в PDF."); }
+    finally { setBusy(false); }
+  }
+
   return <div className="tool-wrap">
     <div className="toolbar-line">
       <button className="tool-btn primary" onClick={() => input.current?.click()}>Открыть PDF</button>
@@ -224,6 +257,12 @@ export default function PdfTool() {
         <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
         {matches.length > 0 && <span className="tool-hint">Совпадение {matchIndex + 1} из {matches.length}</span>}
       </div>
+      <div className="toolbar-line">
+        <button className={"tool-btn " + (annotationMode === "highlight" ? "primary" : "")} disabled={busy} onClick={() => setAnnotationMode(current => current === "highlight" ? "none" : "highlight")}>Маркер подсветки</button>
+        <button className={"tool-btn " + (annotationMode === "text" ? "primary" : "")} disabled={busy} onClick={() => setAnnotationMode(current => current === "text" ? "none" : "text")}>Текстовый комментарий</button>
+        {annotationMode === "text" && <input aria-label="Текст PDF-комментария" value={annotationText} onChange={e => setAnnotationText(e.target.value)} placeholder="Текст комментария" />}
+        {annotationMode !== "none" && <span className="tool-hint">Нажмите на нужное место страницы PDF, чтобы добавить аннотацию.</span>}
+      </div>
       <div className="pdf-controls">
         <button className="tool-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Назад</button>
         <span>{page} / {pages}</span>
@@ -238,7 +277,7 @@ export default function PdfTool() {
         <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
       </div>
       <div className="pdf-workspace">
-        <div className="pdf-canvas-wrap"><canvas ref={canvas} /></div>
+        <div className="pdf-canvas-wrap"><canvas ref={canvas} onClick={placePdfAnnotation} style={{ cursor: annotationMode === "none" ? "default" : "crosshair" }} /></div>
         <aside className="pdf-notes-panel">
           <h4>Заметки к документу</h4>
           <p className="tool-hint">Заметка будет привязана к текущей странице {page}.</p>
