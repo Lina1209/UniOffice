@@ -88,7 +88,33 @@ export default function LayoutTool(){
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
- function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;if(resizing){const dx=(e.clientX-resizing.startX)/scale;const dy=(e.clientY-resizing.startY)/scale;let width=Math.max(40,Math.min(540,resizing.width+dx));let height=Math.max(20,Math.min(800,resizing.height+dy));if(lockRatio){const ratio=resizing.ratio||1;if(Math.abs(dx)>=Math.abs(dy))height=Math.max(20,Math.min(800,width/ratio));else width=Math.max(40,Math.min(540,height*ratio));}patch(resizing.id,{width,height});return}if(dragging===null)return;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
+ function moveDrag(e:React.PointerEvent<HTMLDivElement>){
+  if(!pageRef.current)return;
+  const rect=pageRef.current.getBoundingClientRect();
+  const dimensions=pageDimensions();
+  const scaleX=rect.width/dimensions.width;
+  const scaleY=rect.height/dimensions.height;
+  if(resizing){
+   const dx=(e.clientX-resizing.startX)/scaleX;
+   const dy=(e.clientY-resizing.startY)/scaleY;
+   let width=Math.max(40,Math.min(dimensions.width-40,resizing.width+dx));
+   let height=Math.max(20,Math.min(dimensions.height-20,resizing.height+dy));
+   if(lockRatio){
+    const ratio=resizing.ratio||1;
+    if(Math.abs(dx)>=Math.abs(dy))height=Math.max(20,Math.min(dimensions.height-20,width/ratio));
+    else width=Math.max(40,Math.min(dimensions.width-40,height*ratio));
+   }
+   patch(resizing.id,{width,height});
+   return;
+  }
+  if(dragging===null)return;
+  const b=blocks.find(x=>x.id===dragging);
+  if(!b)return;
+  patch(dragging,{
+   x:Math.max(0,Math.min(dimensions.width-b.width,(e.clientX-rect.left)/scaleX-b.width/2)),
+   y:Math.max(0,Math.min(dimensions.height-b.height,(e.clientY-rect.top)/scaleY-14))
+  });
+ }
  function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const colWidth=(595-108-(columns-1)*18)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:54+col*(colWidth+18),y:55+row*190,width:colWidth}}))}
  function duplicatePage(){
   const nextPage=pageCount+1;
