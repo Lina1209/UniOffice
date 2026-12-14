@@ -68,6 +68,23 @@ export default function LayoutTool(){
   if(!active||active.page!==page)return;
   setBlocks(current=>{const indices=current.map((b,i)=>b.page===page?i:-1).filter(i=>i>=0);const index=indices.indexOf(current.findIndex(b=>b.id===active.id));const next=index+(direction==="forward"?1:-1);if(index<0||next<0||next>=indices.length)return current;const copy=[...current];const a=indices[index],b=indices[next];[copy[a],copy[b]]=[copy[b],copy[a]];return copy});
  }
+ function exportCurrentPageSvg(){
+  const dimensions=pageDimensions();
+  const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const pageBlocks=blocks.filter(block=>block.page===page);
+  const elements=pageBlocks.map(block=>{
+   if(block.type==="text"){
+    const lines=block.text.split(/\\r?\\n/);
+    const anchor=block.align==="center"?"middle":block.align==="right"?"end":"start";
+    const x=block.x+(block.align==="center"?block.width/2:block.align==="right"?block.width-6:6);
+    return `<text x="${x}" y="${block.y+block.fontSize}" fill="${esc(block.color)}" font-family="Arial,sans-serif" font-size="${block.fontSize}" text-anchor="${anchor}">${lines.map((line,index)=>`<tspan x="${x}" dy="${index===0?0:block.fontSize*1.45}">${esc(line)}</tspan>`).join("")}</text>`;
+   }
+   return "";
+  }).join("");
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions.width}" height="${dimensions.height}" viewBox="0 0 ${dimensions.width} ${dimensions.height}">${elements}</svg>`;
+  const blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"});
+  const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=`unilayout-page-${page}.svg`;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
  async function exportPdf(){
   try{
    const pdf=await PDFDocument.create();
@@ -123,7 +140,8 @@ export default function LayoutTool(){
    <button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
    <button className="tool-btn" onClick={()=>projectInput.current?.click()}>Открыть проект</button>
    <input ref={projectInput} hidden type="file" accept=".unilayout.json,.json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)openProjectFile(f);e.currentTarget.value=""}}/>
-   <button className="tool-btn" onClick={exportPdf}>Печать / PDF</button>
+   <button className="tool-btn" onClick={exportCurrentPageSvg}>Экспорт SVG для UniVector</button>
+   <button className="tool-btn" onClick={exportPdf}>Экспорт PDF</button>
    <span className="tool-hint">Страница {page} из {pageCount}</span>
   </div>
   <div className="layout-editor">
