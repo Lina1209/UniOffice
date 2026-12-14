@@ -66,15 +66,32 @@ export default function VectorTool() {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target?.matches("input, textarea, select") || target?.isContentEditable) return;
-      if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
+      if (key === "escape") {
+        setSelected(null);
+        setSelectedIds([]);
+        setSelectedNode(null);
+        return;
+      }
+      if (key === "delete" || key === "backspace") {
+        const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+        if (ids.length) {
+          event.preventDefault();
+          setShapes(items => items.filter(shape => !ids.includes(shape.id)));
+          setSelected(null);
+          setSelectedIds([]);
+          setSelectedNode(null);
+        }
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) return;
       if (key === "z" && event.shiftKey) { event.preventDefault(); redo(); }
       else if (key === "z") { event.preventDefault(); undo(); }
       else if (key === "y") { event.preventDefault(); redo(); }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [selected, selectedIds]);
 
   useEffect(() => {
     let cancelled = false;
