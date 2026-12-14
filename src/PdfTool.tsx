@@ -29,6 +29,7 @@ export default function PdfTool() {
   const [signatureMode, setSignatureMode] = useState(false);
   const signatureCanvas = useRef<HTMLCanvasElement>(null);
   const signatureDrawing = useRef(false);
+  const signatureLastPoint = useRef<{x:number;y:number}|null>(null);
   const [aiPageText, setAiPageText] = useState("");
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<PdfNote[]>([]);
@@ -281,10 +282,15 @@ export default function PdfTool() {
     const rect = canvas.getBoundingClientRect();
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    const y = (event.clientY - rect.top) * canvas.height / rect.height;
     signatureDrawing.current = true;
+    signatureLastPoint.current = {x,y};
     canvas.setPointerCapture(event.pointerId);
     ctx.beginPath();
-    ctx.moveTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+    ctx.fillStyle = "#172554";
+    ctx.fill();
     setSignatureReady(true);
   }
 
@@ -293,13 +299,38 @@ export default function PdfTool() {
     const canvas = event.currentTarget;
     const rect = canvas.getBoundingClientRect();
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#172554";
-    ctx.lineTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
-    ctx.stroke();
+    const previous = signatureLastPoint.current;
+    if (!ctx || !previous) return;
+    const samples = typeof event.nativeEvent.getCoalescedEvents === "function"
+      ? event.nativeEvent.getCoalescedEvents() : [event.nativeEvent];
+    for (const sample of samples) {
+      const x = (sample.clientX - rect.left) * canvas.width / rect.width;
+      const y = (sample.clientY - rect.top) * canvas.height / rect.height;
+      const midpointX = (previous.x + x) / 2;
+      const midpointY = (previous.y + y) / 2;
+      const pressure = sample.pointerType === "pen" && sample.pressure > 0
+        ? sample.pressure : 0.5;
+      ctx.beginPath();
+      ctx.moveTo(previous.x, previous.y);
+      ctx.quadraticCurveTo(previous.x, previous.y, midpointX, midpointY);
+      ctx.strokeStyle = "#172554";
+      ctx.lineWidth = Math.max(1.1, Math.min(5.5, 1.2 + pressure * 4.3));
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      previous.x = x;
+      previous.y = y;
+    }
+    signatureLastPoint.current = previous;
   }
 
-  function finishSignature() { signatureDrawing.current = false; }
+  function finishSignature(event?: React.PointerEvent<HTMLCanvasElement>) {
+    signatureDrawing.current = false;
+    signatureLastPoint.current = null;
+    if (event && event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
 
   function clearSignature() {
     const canvas = signatureCanvas.current;
@@ -369,7 +400,7 @@ export default function PdfTool() {
       </div>
       <div className="toolbar-line" style={{alignItems:"center",flexWrap:"wrap"}}>
         <strong>Рукописная подпись</strong>
-        <canvas ref={signatureCanvas} width={500} height={120} aria-label="Поле для рисования подписи" onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={finishSignature} onPointerCancel={finishSignature} style={{width:"min(500px,100%)",height:120,border:"1px solid #9ca3af",borderRadius:8,background:"#fff",touchAction:"none"}} />
+        <canvas ref={signatureCanvas} width={500} height={120} aria-label="Поле для рисования подписи" onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={finishSignature} onPointerCancel={finishSignature} onLostPointerCapture={()=>finishSignature()} style={{width:"min(500px,100%)",height:120,border:"1px solid #9ca3af",borderRadius:8,background:"#fff",touchAction:"none"}} />
         <button className="tool-btn" onClick={clearSignature}>Очистить</button>
         <button className={"tool-btn "+(signatureMode?"primary":"")} disabled={!signatureReady || busy} onClick={()=>{setSignatureMode(v=>!v);setAnnotationMode("none");}}>Разместить подпись</button>
         {signatureMode && <span className="tool-hint">Нажмите на странице в месте для подписи.</span>}
