@@ -283,7 +283,13 @@ export default function VectorTool() {
             const attr = (key: string, fallback = 0) => { const value = Number(node.getAttribute(key)); return Number.isFinite(value) ? value : fallback; };
             if (node.localName === "circle") { const r=attr("r",1),cx=attr("cx"),cy=attr("cy"); return {x:cx-r,y:cy-r,w:r*2,h:r*2}; }
             if (node.localName === "ellipse") { const rx=attr("rx",1),ry=attr("ry",1),cx=attr("cx"),cy=attr("cy"); return {x:cx-rx,y:cy-ry,w:rx*2,h:ry*2}; }
-            return {x:attr("x"),y:attr("y"),w:Math.max(1,attr("width",node.localName==="line"?attr("x2")-attr("x1"):1)),h:Math.max(1,attr("height",node.localName==="line"?attr("y2")-attr("y1"):1))};
+            if (node.localName === "line") { const x1=attr("x1"),y1=attr("y1"),x2=attr("x2"),y2=attr("y2"); return {x:Math.min(x1,x2),y:Math.min(y1,y2),w:Math.max(1,Math.abs(x2-x1)),h:Math.max(1,Math.abs(y2-y1))}; }
+            if (node.localName === "text") { const size=Number(node.getAttribute("font-size")||30); return {x:attr("x"),y:attr("y")-size,w:300,h:Math.max(40,size*1.5)}; }
+            if (node.localName === "polygon" || node.localName === "polyline") {
+              const values=(node.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+              if(values.length>=4&&values.length%2===0&&values.every(Number.isFinite)){const xs=values.filter((_v,i)=>i%2===0),ys=values.filter((_v,i)=>i%2===1);const x=Math.min(...xs),y=Math.min(...ys);return {x,y,w:Math.max(1,Math.max(...xs)-x),h:Math.max(1,Math.max(...ys)-y)};}
+            }
+            return {x:attr("x"),y:attr("y"),w:Math.max(1,attr("width",1)),h:Math.max(1,attr("height",1))};
           })();
           const points: Point[] = [];
           const addPoint = (x:number,y:number) => {
