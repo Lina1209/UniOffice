@@ -74,10 +74,23 @@ export default function LayoutTool(){
   const pageBlocks=blocks.filter(block=>block.page===page);
   const elements=pageBlocks.map(block=>{
    if(block.type==="text"){
-    const lines=block.text.split(/\\r?\\n/);
     const anchor=block.align==="center"?"middle":block.align==="right"?"end":"start";
     const x=block.x+(block.align==="center"?block.width/2:block.align==="right"?block.width-6:6);
+    const maxChars=Math.max(1,Math.floor((block.width-12)/(block.fontSize*.56)));
+    const lines:string[]=[];
+    for(const paragraph of block.text.split(/\\r?\\n/)){
+     let line="";
+     for(const word of paragraph.split(/\\s+/)){
+      const candidate=line?line+" "+word:word;
+      if(line&&candidate.length>maxChars){lines.push(line);line=word;}else line=candidate;
+     }
+     lines.push(line);
+    }
     return `<text x="${x}" y="${block.y+block.fontSize}" fill="${esc(block.color)}" font-family="Arial,sans-serif" font-size="${block.fontSize}" text-anchor="${anchor}">${lines.map((line,index)=>`<tspan x="${x}" dy="${index===0?0:block.fontSize*1.45}">${esc(line)}</tspan>`).join("")}</text>`;
+   }
+   if(block.type==="image"&&block.src){
+    const fit=block.imageFit==="contain"?"xMidYMid meet":block.imageFit==="cover"?"xMidYMid slice":"none";
+    return `<image x="${block.x}" y="${block.y}" width="${block.width}" height="${block.height}" href="${esc(block.src)}" preserveAspectRatio="${fit}"/>`;
    }
    return "";
   }).join("");
