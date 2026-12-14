@@ -310,6 +310,27 @@ export default function VectorTool() {
             const ry=primitive.localName==="circle"?rx:Number(primitive.getAttribute("ry")||0);
             if(![cx,cy,rx,ry].every(Number.isFinite)||rx<=0||ry<=0)return undefined;
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
+          } else if (primitive.localName === "path") {
+            const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvZz]/.test(token)))return undefined;
+            let command="",x=0,y=0,startX=0,startY=0,i=0;
+            while(i<tokens.length){
+              if(/^[a-zA-Z]$/.test(tokens[i]))command=tokens[i++];
+              if(!command)return undefined;
+              if(command==="Z"||command==="z"){x=startX;y=startY;command="";continue;}
+              const relative=command===command.toLowerCase();
+              if(command==="M"||command==="m"||command==="L"||command==="l"){
+                if(i+1>=tokens.length)return undefined;
+                const nx=Number(tokens[i++]),ny=Number(tokens[i++]);if(!Number.isFinite(nx)||!Number.isFinite(ny))return undefined;
+                x=relative?x+nx:nx;y=relative?y+ny:ny;
+                if(command==="M"||command==="m"){startX=x;startY=y;command=relative?"l":"L";}
+                addPoint(x,y);
+              } else if(command==="H"||command==="h"){
+                const nx=Number(tokens[i++]);if(!Number.isFinite(nx))return undefined;x=relative?x+nx:nx;addPoint(x,y);
+              } else if(command==="V"||command==="v"){
+                const ny=Number(tokens[i++]);if(!Number.isFinite(ny))return undefined;y=relative?y+ny:ny;addPoint(x,y);
+              }
+            }
           } else return undefined;
           return points.length>=3&&points.every(point=>Number.isFinite(point.x)&&Number.isFinite(point.y))?points:undefined;
         };
