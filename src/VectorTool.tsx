@@ -5,6 +5,7 @@ import AIAssistant from "./AIAssistant";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./tools.css";
 import { applySvgAncestorTransforms } from "./svgTransforms";
+import { consumeAssetForEditor } from "./assetHandoff";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -533,6 +534,12 @@ export default function VectorTool() {
     };
     reader.readAsText(file);
   }
+
+  useEffect(() => {
+    if (!storageReady) return;
+    const file = consumeAssetForEditor("vector");
+    if (file) importSvg(file);
+  }, [storageReady]);
 
   function exportSvg() {
     if (!svg.current) return;
