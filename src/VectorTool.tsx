@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; closed?: boolean; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; closed?: boolean; curveNodes?: boolean; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -234,13 +234,46 @@ export default function VectorTool() {
     const shape = shapes.find(item => item.id === selected);
     if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) < 2) return;
     const pts = shape.points!;
+    if (shape.kind === "curve" && !shape.curveNodes && pts.length >= 4) {
+      const start: Point = { ...pts[0], smooth: true, handleOut: { ...pts[1] } };
+      const end: Point = { ...pts[3], smooth: true, handleIn: { ...pts[2] } };
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const added: Point = { x: end.x + dx * 0.45, y: end.y + dy * 0.45, smooth: true,
+        handleIn: { x: end.x + dx * 0.15, y: end.y + dy * 0.15 },
+        handleOut: { x: end.x + dx * 0.75, y: end.y + dy * 0.75 } };
+      updateSelected({ points: [start, end, added], curveNodes: true });
+      setSelectedNode({ id: shape.id, index: 2 });
+      return;
+    }
+    if (shape.kind === "curve" && shape.curveNodes) {
+      let bestIndex = 0, bestDistance = -1;
+      const segmentCount = shape.closed ? pts.length : pts.length - 1;
+      for (let i = 0; i < segmentCount; i++) {
+        const next = (i + 1) % pts.length;
+        const distance = Math.hypot(pts[next].x - pts[i].x, pts[next].y - pts[i].y);
+        if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+      }
+      const next = (bestIndex + 1) % pts.length;
+      const first = pts[bestIndex], second = pts[next];
+      const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+      const dx = second.x - first.x, dy = second.y - first.y;
+      const length = Math.hypot(dx, dy) || 1, radius = Math.min(32, length / 4);
+      const tangent = { x: dx / length, y: dy / length };
+      const inserted: Point = { ...midpoint, smooth: true,
+        handleIn: { x: midpoint.x - tangent.x * radius, y: midpoint.y - tangent.y * radius },
+        handleOut: { x: midpoint.x + tangent.x * radius, y: midpoint.y + tangent.y * radius } };
+      const index = bestIndex + 1;
+      updateSelected({ points: [...pts.slice(0, index), inserted, ...pts.slice(index)] });
+      setSelectedNode({ id: shape.id, index });
+      return;
+    }
     let bestIndex = 0, bestDistance = -1;
     for (let i = 0; i < pts.length - 1; i++) {
       const distance = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
       if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
     }
-    const a = pts[bestIndex], b = pts[bestIndex + 1];
-    const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const first = pts[bestIndex], second = pts[bestIndex + 1];
+    const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
     const index = bestIndex + 1;
     updateSelected({ points: [...pts.slice(0, index), midpoint, ...pts.slice(index)] });
     setSelectedNode({ id: shape.id, index });
@@ -248,7 +281,7 @@ export default function VectorTool() {
   function deletePathNode() {
     if (!selectedNode || selectedNode.id !== selected) return;
     const shape = shapes.find(item => item.id === selected);
-    if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) <= (shape.kind === "curve" ? 4 : 2)) return;
+    if (!shape || (shape.kind !== "freehand" && shape.kind !== "curve") || (shape.points?.length || 0) <= (shape.kind === "curve" && !shape.curveNodes ? 4 : 2)) return;
     updateSelected({ points: shape.points!.filter((_, index) => index !== selectedNode.index) });
     setSelectedNode(null);
   }
@@ -281,21 +314,29 @@ export default function VectorTool() {
 
   function pathData(shape: Shape) {
     const pts = shape.points || [];
+    if (shape.kind === "curve" && shape.curveNodes) {
+      if (!pts.length) return "";
+      let path = `M ${pts[0].x} ${pts[0].y}`;
+      const count = shape.closed ? pts.length : pts.length - 1;
+      for (let i = 0; i < count; i++) {
+        const from = pts[i], to = pts[(i + 1) % pts.length];
+        if (from.smooth || to.smooth) {
+          const c1 = from.handleOut || from, c2 = to.handleIn || to;
+          path += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}`;
+        } else path += ` L ${to.x} ${to.y}`;
+      }
+      return path + (shape.closed ? " Z" : "");
+    }
     if (shape.kind === "curve" && pts.length >= 4) {
-      const start = pts[0];
-      const firstControl = pts[0].smooth && pts[0].handleOut ? pts[0].handleOut : pts[1];
-      const end = pts[3];
-      const secondControl = end.smooth && end.handleIn ? end.handleIn : pts[2];
+      const start = pts[0], firstControl = start.smooth && start.handleOut ? start.handleOut : pts[1];
+      const end = pts[3], secondControl = end.smooth && end.handleIn ? end.handleIn : pts[2];
       let path = `M ${start.x} ${start.y} C ${firstControl.x} ${firstControl.y}, ${secondControl.x} ${secondControl.y}, ${end.x} ${end.y}`;
       let previous = end;
       for (const point of pts.slice(4)) {
         if (previous.smooth || point.smooth) {
-          const previousHandle = previous.handleOut || previous;
-          const pointHandle = point.handleIn || point;
-          path += ` C ${previousHandle.x} ${previousHandle.y}, ${pointHandle.x} ${pointHandle.y}, ${point.x} ${point.y}`;
-        } else {
-          path += ` L ${point.x} ${point.y}`;
-        }
+          const c1 = previous.handleOut || previous, c2 = point.handleIn || point;
+          path += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${point.x} ${point.y}`;
+        } else path += ` L ${point.x} ${point.y}`;
         previous = point;
       }
       return path + (shape.closed ? " Z" : "");
@@ -304,8 +345,7 @@ export default function VectorTool() {
       if (index === 0) return `M ${point.x} ${point.y}`;
       const previous = pts[index - 1];
       if (previous.smooth || point.smooth) {
-        const c1 = previous.handleOut || previous;
-        const c2 = point.handleIn || point;
+        const c1 = previous.handleOut || previous, c2 = point.handleIn || point;
         return `C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${point.x} ${point.y}`;
       }
       return `L ${point.x} ${point.y}`;
