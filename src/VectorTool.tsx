@@ -7,6 +7,7 @@ import "./tools.css";
 import { applySvgAncestorTransforms } from "./svgTransforms";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
+import { saveInterchangePackageToLibrary } from "./interchange";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -165,6 +166,7 @@ export default function VectorTool() {
     return { format: "univector-project-v1", title: projectTitle, shapes,
       canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
   }
+  async function saveInterchangeToLibrary(){try{await saveInterchangePackageToLibrary("vector",projectTitle,projectData());setSaveStatus("Пакет UniOffice сохранён в библиотеку");}catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
   async function saveProject() { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus("Файл проекта сохранён"); }
   async function saveCurrentProject(){try{await saveLocalProject("univector:current",projectData());setSaveStatus("Сохранено");}catch{setSaveStatus("Ошибка сохранения");}}
   function openProject(file: File) {
@@ -1126,7 +1128,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={ungroupSelected} disabled={!shapes.some(shape => (selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]).includes(shape.id) && !!shape.groupId)}>Разгруппировать</button>
       <span className="tool-hint">Горячие клавиши: Ctrl+G — группа, Ctrl+Shift+G — разгруппировать</span>
       <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
-      <button className="tool-btn" onClick={()=>void saveProject()}>Сохранить как…</button>
+      <button className="tool-btn" onClick={()=>void saveProject()}>Сохранить как…</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
       <span className="tool-hint">{saveStatus}</span>
