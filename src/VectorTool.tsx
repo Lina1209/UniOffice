@@ -269,16 +269,21 @@ export default function VectorTool() {
               }
               return { x, y };
             };
+            const rotation = operations.filter(operation=>operation.type==="rotate").reduce((sum,operation)=>sum+(operation.values[0]||0),0);
             if (shape.points?.length) {
               shape.points = shape.points.map(applyPoint);
+            } else if (shape.kind === "line") {
+              const first = applyPoint({x:shape.x,y:shape.y});
+              const second = applyPoint({x:shape.x+shape.w,y:shape.y+shape.h});
+              shape.x=first.x; shape.y=first.y; shape.w=second.x-first.x; shape.h=second.y-first.y;
             } else {
-              const corners = [applyPoint({x:shape.x,y:shape.y}),applyPoint({x:shape.x+shape.w,y:shape.y}),applyPoint({x:shape.x,y:shape.y+shape.h}),applyPoint({x:shape.x+shape.w,y:shape.y+shape.h})];
-              const xs = corners.map(point=>point.x), ys = corners.map(point=>point.y);
-              shape.x = Math.min(...xs); shape.y = Math.min(...ys);
-              shape.w = Math.max(1,Math.max(...xs)-shape.x); shape.h = Math.max(1,Math.max(...ys)-shape.y);
+              const center = applyPoint({x:shape.x+shape.w/2,y:shape.y+shape.h/2});
+              const scaleX=operations.filter(operation=>operation.type==="scale").reduce((value,operation)=>value*Math.abs(Number.isFinite(operation.values[0])?operation.values[0]:1),1);
+              const scaleY=operations.filter(operation=>operation.type==="scale").reduce((value,operation)=>value*Math.abs(Number.isFinite(operation.values[1])?operation.values[1]:(Number.isFinite(operation.values[0])?operation.values[0]:1)),1);
+              shape.w=Math.max(1,shape.w*scaleX); shape.h=Math.max(1,shape.h*scaleY);
+              shape.x=center.x-shape.w/2; shape.y=center.y-shape.h/2;
+              if(rotation) shape.rotation=((shape.rotation||0)+rotation)%360;
             }
-            const rotation = operations.filter(operation=>operation.type==="rotate").reduce((sum,operation)=>sum+(operation.values[0]||0),0);
-            if (rotation && shape.kind !== "freehand" && shape.kind !== "line") shape.rotation = ((shape.rotation || 0) + rotation) % 360;
           }
           return shape;
         });
