@@ -616,7 +616,6 @@ export default function PhotoTool() {
     const width = right - x, height = bottom - y;
     if (width < 2 || height < 2) { window.alert("Выделите область шириной и высотой не менее 2 пикселей."); return; }
     if (!window.confirm("Обрезать изображение по выделенной области? Слои и эффекты будут объединены в один слой.")) return;
-    pushDocumentHistory();
     try {
       const output = document.createElement("canvas"); output.width = width; output.height = height;
       const context = output.getContext("2d"); if (!context) throw new Error("Canvas недоступен.");
