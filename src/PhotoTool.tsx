@@ -70,7 +70,7 @@ export default function PhotoTool() {
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
   const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
-  const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
+  const resizeStart = useRef<{ x: number; y: number; width: number; height: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [polygonSelection, setPolygonSelection] = useState<{x:number;y:number}[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -309,7 +309,7 @@ export default function PhotoTool() {
     }
     if (tool === "resize") {
       if (!selected || selected.id === base.id) return;
-      resizeStart.current = { x: point.x, width: selected.width, fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
+      resizeStart.current = { x: point.x, y: point.y, width: selected.width, height: selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width), fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
       activeStroke.current = "resize";
       return;
     }
@@ -329,9 +329,15 @@ export default function PhotoTool() {
     }
     if (id === "resize" && resizeStart.current) {
       const start = resizeStart.current;
-      const delta = point.x - start.x;
-      if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width + delta)) } : layer));
-      else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize + delta / 3))) } : layer));
+      const deltaX = point.x - start.x;
+      const deltaY = point.y - start.y;
+      // Use the stronger proportional axis so diagonal gestures resize naturally
+      // while preserving the original image aspect ratio.
+      const scaleX = (start.width + deltaX) / Math.max(1, start.width);
+      const scaleY = (start.height + deltaY) / Math.max(1, start.height);
+      const scale = Math.max(0.05, Math.min(20, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY));
+      if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width * scale)) } : layer));
+      else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize * scale))) } : layer));
       return;
     }
     if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
@@ -475,7 +481,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "nwse-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
@@ -510,7 +516,7 @@ export default function PhotoTool() {
           </>}
         </section>}
         <section className="photo-adjust">
-          <h4>Кисть и маска слоя</h4><p className="tool-hint">Включите «Выбор объекта» и нажмите на слой на холсте, чтобы выбрать его. Затем используйте «Перемещение слоя» или «Изменить размер». Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
+          <h4>Кисть и маска слоя</h4><p className="tool-hint">Включите «Выбор объекта» и нажмите на слой на холсте, чтобы выбрать его. Затем используйте «Перемещение слоя» или «Изменить размер». Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту по диагонали или в сторону — пропорции изображения сохраняются. Ластик доступен для выбранного слоя изображения.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
           <label>Кисть <select value={brushPreset} onChange={event => setBrushPreset(event.target.value as typeof brushPreset)}><option value="hard">Жёсткая</option><option value="soft">Мягкая</option><option value="marker">Маркер</option><option value="pencil">Карандаш</option></select></label>
