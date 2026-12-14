@@ -283,9 +283,10 @@ export default function VectorTool() {
         });
         setShapes(current => [...current, ...importedWithGroups]);
         setSelected(importedWithGroups[0]?.id ?? null);
-        setSelectedIds(importedWithGroups[0]?.groupId
-          ? importedWithGroups.filter(shape => shape.groupId === importedWithGroups[0].groupId).map(shape => shape.id)
-          : []);
+        // Keep the complete imported artwork selected so it can be moved or
+        // styled together immediately; imported SVG groups remain identifiable
+        // after the initial whole-artwork selection is cleared.
+        setSelectedIds(importedWithGroups.map(shape => shape.id));
         setSaveStatus("SVG импортирован: " + importedWithGroups.length + " объектов; группы сохранены");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось импортировать SVG."); }
     };
