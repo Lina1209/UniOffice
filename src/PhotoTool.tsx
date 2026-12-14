@@ -26,6 +26,7 @@ type Layer = {
   blendMode?: GlobalCompositeOperation;
   maskRect?: { x:number; y:number; width:number; height:number };
   maskInverted?: boolean;
+  maskPolygon?: { x:number; y:number }[];
   visible: boolean;
 };
 
@@ -193,7 +194,7 @@ export default function PhotoTool() {
         ctx.save();
         ctx.globalAlpha = layer.opacity;
         ctx.globalCompositeOperation = layer.blendMode || "source-over";
-        if (layer.maskRect) { ctx.beginPath(); if (layer.maskInverted) { ctx.rect(0,0,canvasEl.width,canvasEl.height); ctx.rect(layer.maskRect.x,layer.maskRect.y,layer.maskRect.width,layer.maskRect.height); ctx.clip("evenodd"); } else { ctx.rect(layer.maskRect.x,layer.maskRect.y,layer.maskRect.width,layer.maskRect.height); ctx.clip(); } }
+        if (layer.maskPolygon?.length && layer.maskPolygon.length >= 3) { ctx.beginPath(); if (layer.maskInverted) ctx.rect(0,0,canvasEl.width,canvasEl.height); layer.maskPolygon.forEach((point,index)=>{if(index===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y);}); ctx.closePath(); ctx.clip(layer.maskInverted ? "evenodd" : "nonzero"); } else if (layer.maskRect) { ctx.beginPath(); if (layer.maskInverted) { ctx.rect(0,0,canvasEl.width,canvasEl.height); ctx.rect(layer.maskRect.x,layer.maskRect.y,layer.maskRect.width,layer.maskRect.height); ctx.clip("evenodd"); } else { ctx.rect(layer.maskRect.x,layer.maskRect.y,layer.maskRect.width,layer.maskRect.height); ctx.clip(); } }
         if (layer.type === "image" && layer.src) {
           const image = new Image();
           image.src = layer.src;
@@ -387,42 +388,33 @@ export default function PhotoTool() {
 
   function cropToSelection() {
     const source = canvas.current;
-    if (!source || !base || !selection) return;
-    const x = Math.max(0, Math.floor(selection.x));
-    const y = Math.max(0, Math.floor(selection.y));
-    const right = Math.min(source.width, Math.ceil(selection.x + selection.width));
-    const bottom = Math.min(source.height, Math.ceil(selection.y + selection.height));
-    const width = right - x;
-    const height = bottom - y;
-    if (width < 2 || height < 2) {
-      window.alert("Выделите область шириной и высотой не менее 2 пикселей.");
-      return;
-    }
-    if (!window.confirm("Обрезать изображение по выделенной области? Слои и эффекты будут объединены в один слой. Исходный проект останется в предыдущем автосохранении, пока новая версия не сохранится.")) return;
+    if (!source || !base || (!selection && polygonSelection.length < 3)) return;
+    const points = polygonSelection.length >= 3 ? polygonSelection : null;
+    const minX = points ? Math.min(...points.map(point => point.x)) : selection!.x;
+    const minY = points ? Math.min(...points.map(point => point.y)) : selection!.y;
+    const maxX = points ? Math.max(...points.map(point => point.x)) : selection!.x + selection!.width;
+    const maxY = points ? Math.max(...points.map(point => point.y)) : selection!.y + selection!.height;
+    const x = Math.max(0, Math.floor(minX)), y = Math.max(0, Math.floor(minY));
+    const right = Math.min(source.width, Math.ceil(maxX)), bottom = Math.min(source.height, Math.ceil(maxY));
+    const width = right - x, height = bottom - y;
+    if (width < 2 || height < 2) { window.alert("Выделите область шириной и высотой не менее 2 пикселей."); return; }
+    if (!window.confirm("Обрезать изображение по выделенной области? Слои и эффекты будут объединены в один слой.")) return;
     try {
-      const output = document.createElement("canvas");
-      output.width = width;
-      output.height = height;
-      const context = output.getContext("2d");
-      if (!context) throw new Error("Canvas недоступен.");
+      const output = document.createElement("canvas"); output.width = width; output.height = height;
+      const context = output.getContext("2d"); if (!context) throw new Error("Canvas недоступен.");
+      if (points) {
+        context.beginPath();
+        points.forEach((point, index) => { const px = point.x - x, py = point.y - y; if (index === 0) context.moveTo(px, py); else context.lineTo(px, py); });
+        context.closePath(); context.clip();
+      }
       context.drawImage(source, x, y, width, height, 0, 0, width, height);
-      const src = output.toDataURL("image/png");
-      const cropped: Layer = {
-        id: makeId(), name: "Обрезанное изображение.png", type: "image", src,
-        x: 0, y: 0, width, height, sourceWidth: width,
-        opacity: 1, visible: true
-      };
-      setLayers([cropped]);
-      setSelectedId(cropped.id);
-      setStrokes([]);
-      setRedoStrokes([]);
-      setSelection(null);
+      const cropped: Layer = { id: makeId(), name: points ? "Обрезанное лассо.png" : "Обрезанное изображение.png",
+        type: "image", src: output.toDataURL("image/png"), x: 0, y: 0, width, height, sourceWidth: width, opacity: 1, visible: true };
+      setLayers([cropped]); setSelectedId(cropped.id); setStrokes([]); setRedoStrokes([]);
+      setSelection(null); setPolygonSelection([]);
       setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0);
-      setTool("brush");
-      setSaveStatus("Обрезанный проект сохранён автоматически");
-    } catch {
-      window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения.");
-    }
+      setTool("brush"); setSaveStatus("Обрезанный проект сохранён автоматически");
+    } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
   }
 
   function download(type: "image/png" | "image/jpeg") {
@@ -448,7 +440,7 @@ export default function PhotoTool() {
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
-      <button className="tool-btn primary" disabled={!base || !selection || selection.width < 2 || selection.height < 2} onClick={cropToSelection}>Обрезать по выделению</button>
+      <button className="tool-btn primary" disabled={!base || (!selection && polygonSelection.length < 3) || (!!selection && (selection.width < 2 || selection.height < 2))} onClick={cropToSelection}>Обрезать по выделению</button>
       <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
@@ -481,7 +473,7 @@ export default function PhotoTool() {
           <h4>Параметры слоя</h4>
           <label>Прозрачность <b>{Math.round(selected.opacity * 100)}%</b><input type="range" min="0" max="100" value={Math.round(selected.opacity * 100)} onChange={event => updateSelected({ opacity: Number(event.target.value) / 100 })} /></label>
           <label>Режим наложения<select className="tool-select" value={selected.blendMode||"source-over"} onChange={event=>updateSelected({blendMode:event.target.value as GlobalCompositeOperation})}><option value="source-over">Обычный</option><option value="multiply">Умножение</option><option value="screen">Экран</option><option value="overlay">Перекрытие</option><option value="darken">Затемнение</option><option value="lighten">Осветление</option><option value="color-dodge">Осветление основы</option><option value="color-burn">Затемнение основы</option><option value="hard-light">Жёсткий свет</option><option value="soft-light">Мягкий свет</option><option value="difference">Разница</option><option value="exclusion">Исключение</option><option value="hue">Тон</option><option value="saturation">Насыщенность</option><option value="color">Цвет</option><option value="luminosity">Яркость</option></select></label>
-          <div className="toolbar-line"><button className="tool-btn" disabled={!selection} onClick={()=>selection&&updateSelected({maskRect:{...selection},maskInverted:false})}>Создать маску из выделения</button><button className="tool-btn" disabled={!selected.maskRect} onClick={()=>updateSelected({maskInverted:!selected.maskInverted})}>Инвертировать маску</button><button className="tool-btn" disabled={!selected.maskRect} onClick={()=>updateSelected({maskRect:undefined,maskInverted:false})}>Снять маску</button></div>{selected.maskRect&&<small>Активна {selected.maskInverted?"инвертированная ":""}прямоугольная маска слоя</small>}
+          <div className="toolbar-line"><button className="tool-btn" disabled={!selection && polygonSelection.length<3} onClick={()=>{if(polygonSelection.length>=3)updateSelected({maskPolygon:polygonSelection.map(p=>({...p})),maskRect:undefined,maskInverted:false});else if(selection)updateSelected({maskRect:{...selection},maskPolygon:undefined,maskInverted:false});}}>Создать маску из выделения</button><button className="tool-btn" disabled={!selected.maskRect && !selected.maskPolygon} onClick={()=>updateSelected({maskInverted:!selected.maskInverted})}>Инвертировать маску</button><button className="tool-btn" disabled={!selected.maskRect && !selected.maskPolygon} onClick={()=>updateSelected({maskRect:undefined,maskPolygon:undefined,maskInverted:false})}>Снять маску</button></div>{(selected.maskRect||selected.maskPolygon)&&<small>Активна {selected.maskInverted?"инвертированная ":""}{selected.maskPolygon?"маска по контуру":"прямоугольная маска"} слоя</small>}
           <label>Поворот слоя <b>{selected.rotation || 0}°</b><input type="range" min="-180" max="180" value={selected.rotation || 0} onChange={event => updateSelected({ rotation: Number(event.target.value) })} /></label>
           <div className="toolbar-line"><button className="tool-btn" onClick={() => updateSelected({flipX:!selected.flipX})}>Отразить ↔</button><button className="tool-btn" onClick={() => updateSelected({flipY:!selected.flipY})}>Отразить ↕</button></div>
           <label>Положение X <b>{selected.x}px</b><input type="range" min="0" max={Math.max(0, (base.width || 1) - 1)} value={Math.min(selected.x, (base.width || 1) - 1)} onChange={event => updateSelected({ x: Number(event.target.value) })} /></label>
