@@ -56,7 +56,7 @@ const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PhotoTool() {
   const [layers, setLayers] = useState<Layer[]>([]);
-  type PhotoHistorySnapshot = { layers: Layer[]; brightness: number; contrast: number; saturate: number; gray: number; rotate: number };
+  type PhotoHistorySnapshot = { layers: Layer[]; strokes: Stroke[]; brightness: number; contrast: number; saturate: number; gray: number; rotate: number };
   const layerUndo = useRef<PhotoHistorySnapshot[]>([]);
   const layerRedo = useRef<PhotoHistorySnapshot[]>([]);
   const previousDocument = useRef<PhotoHistorySnapshot | null>(null);
@@ -86,7 +86,13 @@ export default function PhotoTool() {
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
 
-  const currentHistorySnapshot = (): PhotoHistorySnapshot => ({ layers, brightness, contrast, saturate, gray, rotate });
+  const currentHistorySnapshot = (): PhotoHistorySnapshot => ({ layers, strokes, brightness, contrast, saturate, gray, rotate });
+
+  function pushDocumentHistory() {
+    layerUndo.current = [...layerUndo.current.slice(-49), currentHistorySnapshot()];
+    layerRedo.current = [];
+    refreshLayerHistory(value => value + 1);
+  }
 
   useEffect(() => {
     const current = currentHistorySnapshot();
@@ -108,6 +114,8 @@ export default function PhotoTool() {
 
   function applyHistorySnapshot(snapshot: PhotoHistorySnapshot) {
     setLayers(snapshot.layers);
+    setStrokes(snapshot.strokes);
+    setRedoStrokes([]);
     setBrightness(snapshot.brightness);
     setContrast(snapshot.contrast);
     setSaturate(snapshot.saturate);
@@ -490,6 +498,7 @@ export default function PhotoTool() {
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); setPolygonSelection([]); return; }
     if (tool === "lasso") { activeStroke.current = "lasso"; setPolygonSelection([point]); setSelection(null); return; }
     const id = makeId(); activeStroke.current = id;
+    pushDocumentHistory();
     setRedoStrokes([]);
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, opacity: brushOpacity / 100, preset: brushPreset, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
@@ -713,7 +722,7 @@ export default function PhotoTool() {
           <label>Кисть <select value={brushPreset} onChange={event => setBrushPreset(event.target.value as typeof brushPreset)}><option value="hard">Жёсткая</option><option value="soft">Мягкая</option><option value="marker">Маркер</option><option value="pencil">Карандаш</option></select></label>
           <label>Непрозрачность <b>{brushOpacity}%</b><input type="range" min="1" max="100" value={brushOpacity} onChange={event => setBrushOpacity(Number(event.target.value))} /></label>
           <div className="toolbar-line"><button className="tool-btn" disabled={!strokes.length} onClick={() => { const last = strokes[strokes.length - 1]; if (!last) return; setStrokes(strokes.slice(0, -1)); setRedoStrokes([...redoStrokes, last]); }}>Отменить действие</button><button className="tool-btn" disabled={!redoStrokes.length} onClick={() => { const last = redoStrokes[redoStrokes.length - 1]; if (!last) return; setRedoStrokes(redoStrokes.slice(0, -1)); setStrokes([...strokes, last]); }}>Повторить действие</button></div>
-          <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes([])}>Очистить рисунок</button>
+          <button className="tool-btn" disabled={!strokes.length} onClick={() => { pushDocumentHistory(); setStrokes([]); setRedoStrokes([]); }}>Очистить рисунок</button>
         </section>
         <section className="photo-adjust">
           <h4>Коррекция основного фото</h4>
