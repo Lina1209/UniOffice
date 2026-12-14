@@ -135,7 +135,7 @@ export default function VectorTool() {
             ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
             (s.kind !== "image" || typeof s.src === "string" && s.src.length <= 25 * 1024 * 1024 && /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s.src)) &&
-            (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))))) {
+            (!s.points || Array.isArray(s.points) && s.points.length <= 10000 && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))) && (!s.clipPolygon || Array.isArray(s.clipPolygon) && s.clipPolygon.length >= 3 && s.clipPolygon.length <= 2048 && s.clipPolygon.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= 100 && Math.abs(p.y) <= 100)))) {
           setShapes(saved.shapes);
           setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
           setSaveStatus("Восстановлен предыдущий проект");
@@ -177,7 +177,7 @@ export default function VectorTool() {
             ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
             (s.kind !== "image" || typeof s.src === "string" && s.src.length <= 25 * 1024 * 1024 && /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s.src)) &&
-            (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))));
+            (!s.points || Array.isArray(s.points) && s.points.length <= 10000 && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))) && (!s.clipPolygon || Array.isArray(s.clipPolygon) && s.clipPolygon.length >= 3 && s.clipPolygon.length <= 2048 && s.clipPolygon.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= 100 && Math.abs(p.y) <= 100)));
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
         setShapes(data.shapes); setSelected(null);
         setProjectTitle(typeof data.title === "string" ? data.title : "Без названия");
