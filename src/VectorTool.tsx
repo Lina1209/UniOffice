@@ -304,7 +304,15 @@ export default function VectorTool() {
           if (primitive.localName === "rect") {
             const x=Number(primitive.getAttribute("x")||0),y=Number(primitive.getAttribute("y")||0),w=Number(primitive.getAttribute("width")||0),h=Number(primitive.getAttribute("height")||0);
             if (![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)return undefined;
-            addPoint(x,y);addPoint(x+w,y);addPoint(x+w,y+h);addPoint(x,y+h);
+            let rx=Number(primitive.getAttribute("rx")||primitive.getAttribute("ry")||0);
+            let ry=Number(primitive.getAttribute("ry")||primitive.getAttribute("rx")||0);
+            if(!Number.isFinite(rx)||!Number.isFinite(ry))return undefined;
+            rx=Math.max(0,Math.min(w/2,rx));ry=Math.max(0,Math.min(h/2,ry));
+            if(rx===0||ry===0){addPoint(x,y);addPoint(x+w,y);addPoint(x+w,y+h);addPoint(x,y+h);}
+            else {
+              const corners=[{cx:x+w-rx,cy:y+ry,start:-Math.PI/2},{cx:x+w-rx,cy:y+h-ry,start:0},{cx:x+rx,cy:y+h-ry,start:Math.PI/2},{cx:x+rx,cy:y+ry,start:Math.PI}];
+              corners.forEach(corner=>{for(let step=0;step<=8;step++){const angle=corner.start+step*Math.PI/16;addPoint(corner.cx+Math.cos(angle)*rx,corner.cy+Math.sin(angle)*ry);}});
+            }
           } else if (primitive.localName === "polygon") {
             const values=(primitive.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
             if(values.length<6||values.length%2||!values.every(Number.isFinite))return undefined;
