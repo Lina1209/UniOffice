@@ -287,19 +287,28 @@ export default function PhotoTool() {
         duplicateSelected();
       } else if ((event.key === "Delete" || event.key === "Backspace") && selected && selected.id !== base?.id && !selected.locked) {
         event.preventDefault();
-        setLayers(current => current.filter(layer => layer.id !== selected.id));
+        const removeIds = new Set(selectedLayerIds.length > 1 ? selectedLayerIds.filter(id => id !== base?.id && !layers.find(layer => layer.id === id)?.locked) : [selected.id]);
+        setLayers(current => current.filter(layer => !removeIds.has(layer.id)));
         setSelectedId(base?.id || "");
+        setSelectedLayerIds(base?.id ? [base.id] : []);
       } else if (selected && selected.id !== base?.id && !selected.locked && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
         event.preventDefault();
         const step = event.shiftKey ? 10 : 1;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-        setLayers(current => current.map(layer => layer.id === selected.id ? { ...layer, x: Math.max(0, layer.x + dx), y: Math.max(0, layer.y + dy) } : layer));
+        const movingIds = new Set(selected.groupId ? layers.filter(layer => layer.groupId === selected.groupId && !layer.locked).map(layer => layer.id) : [selected.id]);
+        setLayers(current => current.map(layer => movingIds.has(layer.id) ? { ...layer, x: Math.max(0, layer.x + dx), y: Math.max(0, layer.y + dy) } : layer));
       }
     }
     window.addEventListener("keydown", handleLayerKeys);
     return () => window.removeEventListener("keydown", handleLayerKeys);
-  }, [selected, base?.id]);
+  }, [selected, base?.id, selectedLayerIds, layers]);
+
+  function renameSelectedLayer() {
+    if (!selected || selected.id === base?.id || selected.locked) return;
+    const name = window.prompt("Новое название слоя:", selected.name);
+    if (name?.trim()) updateSelected({ name: name.trim().slice(0, 80) });
+  }
 
   function groupSelectedLayers() {
     const ids = selectedLayerIds.filter(id => id !== base?.id);
@@ -560,6 +569,7 @@ export default function PhotoTool() {
           </div>
           <div className="toolbar-line">
             <button className="tool-btn" onClick={groupSelectedLayers} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>Сгруппировать</button>
+            <button className="tool-btn" onClick={renameSelectedLayer} disabled={!selected || selected.id === base.id || selected.locked}>Переименовать</button>
             <button className="tool-btn" onClick={ungroupSelectedLayers} disabled={!layers.some(layer => selectedLayerIds.includes(layer.id) && layer.groupId)}>Разгруппировать</button>
             <button className="tool-btn" onClick={duplicateSelected} disabled={!selected || selected.id === base.id}>Дублировать</button>
             <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id || selected.locked}>Ниже</button>
