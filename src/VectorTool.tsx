@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -415,10 +415,11 @@ export default function VectorTool() {
     <div className="vector-stage">
       <svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Векторный холст"
         onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
+        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></linearGradient>)}</defs>
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
-          const common = { fill: !isPath && shape.fillEnabled !== false ? (shape.fillColor || shape.color) : "none",
+          const common = { fill: !isPath && shape.fillEnabled !== false ? (shape.gradientStart && shape.gradientEnd ? `url(#vector-gradient-${shape.id})` : (shape.fillColor || shape.color)) : "none",
             stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, strokeDasharray: shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined, opacity: shape.opacity ?? .95, strokeLinecap: shape.lineCap || "round", strokeLinejoin: shape.lineJoin || "round" };
           return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
@@ -462,6 +463,9 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => alignSelected("middle")}>По центру Y</button>
       <button className="tool-btn" onClick={() => alignSelected("bottom")}>По низу</button>
       <label className="tool-hint">Цвет заливки <input type="color" value={shapes.find(shape => shape.id === selected)?.fillColor || shapes.find(shape => shape.id === selected)?.color || color} onChange={e => updateSelected({fillColor:e.target.value})}/></label>
+      <label className="tool-hint">Градиент: начало <input type="color" value={shapes.find(shape=>shape.id===selected)?.gradientStart||"#5266dc"} onChange={e=>updateSelected({gradientStart:e.target.value})}/></label>
+      <label className="tool-hint">Градиент: конец <input type="color" value={shapes.find(shape=>shape.id===selected)?.gradientEnd||"#e879f9"} onChange={e=>updateSelected({gradientEnd:e.target.value})}/></label>
+      <button className="tool-btn" onClick={()=>updateSelected({gradientStart:undefined,gradientEnd:undefined})}>Убрать градиент</button>
       <label className="tool-hint"><input type="checkbox" checked={shapes.find(shape => shape.id === selected)?.fillEnabled !== false} onChange={e => updateSelected({fillEnabled:e.target.checked})}/> Заливка</label>
       <label className="tool-hint">Цвет обводки <input type="color" value={shapes.find(shape => shape.id === selected)?.strokeColor || shapes.find(shape => shape.id === selected)?.color || color} onChange={e => updateSelected({strokeColor:e.target.value})}/></label>
       <label className="tool-hint"><input type="checkbox" checked={shapes.find(shape => shape.id === selected)?.strokeEnabled !== false} onChange={e => updateSelected({strokeEnabled:e.target.checked})}/> Обводка</label>
