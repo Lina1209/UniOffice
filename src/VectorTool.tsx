@@ -250,8 +250,28 @@ export default function VectorTool() {
           }
         });
         const transformed = imported.map((shape, index) => applySvgAncestorTransforms(shape, nodes[index]));
-        setShapes(current => [...current, ...transformed]); setSelected(transformed[0]?.id ?? null);
-        setSaveStatus("SVG импортирован: " + transformed.length + " объектов");
+        // Preserve the nearest SVG <g> relationship as an editable UniVector group.
+        const groupMembers = new Map<Element, number[]>();
+        nodes.slice(0, transformed.length).forEach((node, index) => {
+          const group = node.parentElement?.closest("g");
+          if (!group) return;
+          const members = groupMembers.get(group) || [];
+          members.push(transformed[index].id);
+          groupMembers.set(group, members);
+        });
+        const groupIds = new Map<Element, number>();
+        Array.from(groupMembers.keys()).forEach((group, index) => groupIds.set(group, baseId + 2001 + index));
+        const importedWithGroups = transformed.map((shape, index) => {
+          const group = nodes[index].parentElement?.closest("g");
+          const members = group ? groupMembers.get(group) : undefined;
+          return members && members.length > 1 ? { ...shape, groupId: groupIds.get(group!) } : shape;
+        });
+        setShapes(current => [...current, ...importedWithGroups]);
+        setSelected(importedWithGroups[0]?.id ?? null);
+        setSelectedIds(importedWithGroups[0]?.groupId
+          ? importedWithGroups.filter(shape => shape.groupId === importedWithGroups[0].groupId).map(shape => shape.id)
+          : []);
+        setSaveStatus("SVG импортирован: " + importedWithGroups.length + " объектов; группы сохранены");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось импортировать SVG."); }
     };
     reader.readAsText(file);
