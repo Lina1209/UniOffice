@@ -35,6 +35,23 @@ export default function LayoutTool(){
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
  function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(dragging===null||!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
  function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const colWidth=(595-108-(columns-1)*18)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:54+col*(colWidth+18),y:55+row*190,width:colWidth}}))}
+ function duplicatePage(){
+  const nextPage=pageCount+1;
+  const source=blocks.filter(block=>block.page===page);
+  const copies=source.map((block,index)=>({...block,id:Date.now()+index+1,page:nextPage,x:Math.min(595-block.width,block.x+8),y:Math.min(842-block.height,block.y+8)}));
+  setBlocks(current=>[...current,...copies]);setPageCount(nextPage);setPage(nextPage);setSelected(copies[0]?.id||0);
+ }
+ function deleteCurrentPage(){
+  if(pageCount<=1)return;
+  if(!window.confirm("Удалить страницу "+page+" вместе со всеми её блоками?"))return;
+  setBlocks(current=>current.filter(block=>block.page!==page).map(block=>block.page>page?{...block,page:block.page-1}:block));
+  const nextCount=pageCount-1;setPageCount(nextCount);setPage(Math.min(page,nextCount));setSelected(0);
+ }
+ function duplicateSelectedBlock(){
+  if(!active||active.page!==page)return;
+  const copy={...active,id:Date.now(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
+  setBlocks(current=>[...current,copy]);setSelected(copy.id);
+ }
  function exportPdf(){window.print()}
  return <div className="tool-wrap">
   <div className="toolbar-line">
@@ -42,6 +59,8 @@ export default function LayoutTool(){
    <button className="tool-btn" onClick={()=>imageInput.current?.click()}>＋ Изображение</button>
    <input ref={imageInput} hidden type="file" accept="image/*" onChange={e=>{addImage(e.target.files?.[0]);e.currentTarget.value=""}}/>
    <button className="tool-btn" onClick={()=>{const n=pageCount+1;setPageCount(n);setPage(n)}}>＋ Страница</button>
+   <button className="tool-btn" onClick={duplicatePage}>Дублировать страницу</button>
+   <button className="tool-btn danger" disabled={pageCount<=1} onClick={deleteCurrentPage}>Удалить страницу</button>
    <button className="tool-btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Предыдущая</button>
    <button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button>
    <button className="tool-btn" onClick={()=>setShowGrid(v=>!v)}>{showGrid?"Скрыть сетку":"Показать сетку"}</button>
@@ -64,12 +83,16 @@ export default function LayoutTool(){
     <button className="tool-btn" onClick={distributeColumns}>Распределить текст по колонкам</button>
     {active&&active.page===page?<div className="layout-properties">
      <b>Выбранный блок</b>
+     <button className="tool-btn" onClick={duplicateSelectedBlock}>Дублировать блок</button>
      {active.type==="text"?<>
       <label>Размер шрифта<input type="number" min="8" max="96" value={active.fontSize} onChange={e=>patch(active.id,{fontSize:Math.max(8,Math.min(96,Number(e.target.value)||8))})}/></label>
       <label>Цвет текста<input type="color" value={active.color} onChange={e=>patch(active.id,{color:e.target.value})}/></label>
       <label>Выравнивание<select className="tool-select" value={active.align} onChange={e=>patch(active.id,{align:e.target.value as Block["align"]})}><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
      </>:<p>Изображение: {active.text}</p>}
+     <label>Позиция X<input type="number" min="0" max="595" value={Math.round(active.x)} onChange={e=>patch(active.id,{x:Math.max(0,Math.min(595-active.width,Number(e.target.value)||0))})}/></label>
+     <label>Позиция Y<input type="number" min="0" max="842" value={Math.round(active.y)} onChange={e=>patch(active.id,{y:Math.max(0,Math.min(842-active.height,Number(e.target.value)||0))})}/></label>
      <label>Ширина (px)<input type="number" min="40" max="540" value={active.width} onChange={e=>patch(active.id,{width:Math.max(40,Math.min(540,Number(e.target.value)||40))})}/></label>
+     <label>Высота (px)<input type="number" min="20" max="800" value={active.height} onChange={e=>patch(active.id,{height:Math.max(20,Math.min(800,Number(e.target.value)||20))})}/></label>
      <button className="tool-btn danger" onClick={()=>{setBlocks(b=>b.filter(x=>x.id!==active.id));setSelected(0)}}>Удалить блок</button>
     </div>:<p>Выберите блок на странице, чтобы изменить его свойства.</p>}
     <p className="layout-help">Перемещайте блоки перетаскиванием. PDF создаётся через системную печать браузера.</p>
