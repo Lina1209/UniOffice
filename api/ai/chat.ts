@@ -41,7 +41,9 @@ export default async function handler(req: any, res: any) {
   if (bucket && bucket.reset > now && bucket.count >= 12) return res.status(429).json({error:"Слишком много запросов. Подождите минуту и попробуйте снова."});
   if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
   try {
+    if (typeof req.body === "string" && req.body.length > 65536) return res.status(413).json({error:"Запрос слишком большой."});
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) return res.status(400).json({error:"Некорректный формат запроса."});
     const provider = body.provider as Provider;
     const module = String(body.module || "");
     const message = String(body.message || "").slice(0,12000);
@@ -71,9 +73,28 @@ export default async function handler(req: any, res: any) {
       raw=(data.candidates?.[0]?.content?.parts||[]).map((x:any)=>x.text||"").join("\n");
     }
     const result=parseContent(raw);
-    if (result.action && (!ALLOWED[module].includes(result.action.type) || typeof result.action !== "object")) result.action=null;
-    if (result.action && typeof result.action.text === "string") result.action.text=result.action.text.slice(0,12000);
-    return res.status(200).json({reply:String(result.reply||"Готово."),action:result.action||null,provider,model:MODELS[provider]});
+    let action: any = null;
+    if (result && typeof result === "object" && !Array.isArray(result) && result.action && typeof result.action === "object" && !Array.isArray(result.action)) {
+      const candidate = result.action;
+      if (typeof candidate.type === "string" && ALLOWED[module].includes(candidate.type)) {
+        if (candidate.type === "set_photo_adjustments") {
+          const values = ["brightness","contrast","saturation","grayscale"];
+          const safe: Record<string,number> = {};
+          for (const field of values) {
+            if (candidate[field] !== undefined) {
+              const value = Number(candidate[field]);
+              if (!Number.isFinite(value) || value < 0 || value > 200) continue;
+              safe[field] = value;
+            }
+          }
+          if (Object.keys(safe).length) action = {type:candidate.type,...safe};
+        } else if (typeof candidate.text === "string" && candidate.text.trim()) {
+          action = {type:candidate.type,text:candidate.text.slice(0,12000)};
+        }
+      }
+    }
+    const reply = result && typeof result === "object" && typeof result.reply === "string" ? result.reply : typeof result === "string" ? result : "Готово.";
+    return res.status(200).json({reply:reply.slice(0,12000),action,provider,model:MODELS[provider]});
   } catch (error:any) {
     return res.status(500).json({error:error?.message||"Внутренняя ошибка AI-помощника."});
   }
