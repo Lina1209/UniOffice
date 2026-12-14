@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
+import { consumeAssetForEditor } from "./assetHandoff";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right"; fontFamily?:string; fontWeight?: "normal"|"bold"; fontStyle?: "normal"|"italic" };
@@ -112,6 +113,8 @@ export default function LayoutTool(){
   };
   reader.readAsText(file);
  }
+ useEffect(()=>{if(!ready)return;const file=consumeAssetForEditor("layout");if(file)importLayeredSvg(file);},[ready]);
+
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
