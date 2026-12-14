@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { queueAssetForEditor } from "./assetHandoff";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
@@ -53,6 +54,7 @@ export default function SharedAssetLibrary() {
  }
  function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(name?.trim())setAssets(prev=>prev.map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));}
  function download(asset:Asset){const a=document.createElement("a");a.href=asset.data;a.download=asset.name;a.click();}
+ function openInEditor(target:"photo"|"vector"|"layout",asset:Asset){queueAssetForEditor(target,{target,name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в "+(target==="photo"?"UniPhoto":target==="vector"?"UniVector":"UniLayout")+"…");}
  function remove(asset:Asset){if(window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))setAssets(prev=>prev.filter(a=>a.id!==asset.id));}
  return <section style={{padding:24,maxWidth:1100,margin:"0 auto"}}>
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
@@ -75,6 +77,8 @@ export default function SharedAssetLibrary() {
      <small>{asset.type} · {(asset.size/1024).toFixed(0)} КБ</small>
      <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
       <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
+      {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>В UniPhoto</button>}
+      {(/\\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
      </div>
