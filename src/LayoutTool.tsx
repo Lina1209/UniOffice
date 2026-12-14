@@ -42,6 +42,39 @@ export default function LayoutTool(){
  async function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});await saveFileAs(blob,(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json");setSaveState("Файл проекта сохранён");}
  function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(data?.format!=="unilayout-project-v1"||!Array.isArray(data.blocks)||!data.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image")&&typeof b.text==="string"))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setBleedInset(Number.isFinite(data.bleedInset)?Math.max(0,Math.min(120,data.bleedInset)):18);setMarginInset(Number.isFinite(data.marginInset)?Math.max(0,Math.min(160,data.marginInset)):42);setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
  function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
+ function importLayeredSvg(file?:File){
+  if(!file)return;
+  if(file.size>30*1024*1024){window.alert("SVG превышает 30 МБ.");return;}
+  const reader=new FileReader();
+  reader.onerror=()=>window.alert("Не удалось прочитать SVG.");
+  reader.onload=()=>{
+   try{
+    const xml=new DOMParser().parseFromString(String(reader.result||""),"image/svg+xml");
+    const root=xml.documentElement;
+    if(xml.querySelector("parsererror")||root.localName!=="svg")throw new Error("Некорректный SVG.");
+    const vb=(root.getAttribute("viewBox")||"0 0 "+(parseFloat(root.getAttribute("width")||"595"))+" "+(parseFloat(root.getAttribute("height")||"842"))).trim().split(/[ ,]+/).map(Number);
+    const sourceWidth=Math.max(1,vb[2]||595),sourceHeight=Math.max(1,vb[3]||842),scale=Math.min(1,595/sourceWidth,842/sourceHeight);
+    const imported:Block[]=[];
+    Array.from(root.querySelectorAll("image,text")).slice(0,300).forEach((node,index)=>{
+     const num=(name:string,fallback:number)=>{const value=parseFloat(node.getAttribute(name)||"");return Number.isFinite(value)?value:fallback};
+     const id=Date.now()+index;
+     if(node.localName==="image"){
+      const src=node.getAttribute("href")||node.getAttributeNS("http://www.w3.org/1999/xlink","href")||"";
+      if(!/^data:image\\/(png|jpeg|jpg|webp|gif|svg\\+xml);base64,/i.test(src))return;
+      const x=(num("x",0)-vb[0])*scale,y=(num("y",0)-vb[1])*scale;
+      imported.push({id,type:"image",text:"Импортированное изображение",src,imageFit:"contain",x,y,width:Math.max(20,num("width",120)*scale),height:Math.max(20,num("height",100)*scale),page,fontSize:16,color:"#263044",align:"left"});
+     }else{
+      const size=Math.max(8,Math.min(96,num("font-size",24)*scale)),x=(num("x",0)-vb[0])*scale,y=(num("y",24)-vb[1])*scale-size;
+      const textContent=(node.textContent||"").trim();if(!textContent)return;
+      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(540,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color:node.getAttribute("fill")||"#263044",align:"left"});
+     }
+    });
+    if(!imported.length)throw new Error("В SVG нет встроенных изображений или текстовых объектов для переноса.");
+    setBlocks(current=>[...current,...imported]);setSelected(imported[0].id);setSaveState("Импортировано объектов: "+imported.length);
+   }catch(error){window.alert(error instanceof Error?error.message:"Не удалось импортировать SVG.");}
+  };
+  reader.readAsText(file);
+ }
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
@@ -140,6 +173,8 @@ export default function LayoutTool(){
    <label className="tool-hint">Ориентация <select className="tool-input" value={pageOrientation} onChange={e=>setPageOrientation(e.target.value as "portrait"|"landscape")}><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select></label>
    <button className="tool-btn primary" onClick={addText}>＋ Текстовый блок</button>
    <button className="tool-btn" onClick={()=>imageInput.current?.click()}>＋ Изображение</button>
+   <button className="tool-btn" onClick={()=>document.getElementById("layout-svg-import")?.click()}>Импорт слоёв из UniPhoto (SVG)</button>
+   <input id="layout-svg-import" hidden type="file" accept=".svg,image/svg+xml" onChange={e=>{importLayeredSvg(e.target.files?.[0]);e.currentTarget.value=""}}/>
    <input ref={imageInput} hidden type="file" accept="image/*" onChange={e=>{addImage(e.target.files?.[0]);e.currentTarget.value=""}}/>
    <button className="tool-btn" onClick={()=>{const n=pageCount+1;setPageCount(n);setPage(n)}}>＋ Страница</button>
    <button className="tool-btn" onClick={duplicatePage}>Дублировать страницу</button>
