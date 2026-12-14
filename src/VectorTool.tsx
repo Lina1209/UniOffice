@@ -10,7 +10,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand";
   x: number; y: number; w: number; h: number;
-  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; closed?: boolean; curveNodes?: boolean; groupId?: number;
+  color: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; closed?: boolean; curveNodes?: boolean; groupId?: number;
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -542,7 +542,7 @@ export default function VectorTool() {
     <div className="vector-stage">
       <svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Векторный холст"
         onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
-        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></linearGradient>)}</defs>
+        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => shape.gradientType === "radial" ? <radialGradient key={shape.id} id={`vector-gradient-${shape.id}`} cx="50%" cy="50%" r="70%"><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></radialGradient> : <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor={shape.gradientStart}/><stop offset="100%" stopColor={shape.gradientEnd}/></linearGradient>)}</defs>
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
@@ -594,6 +594,7 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={() => alignSelected("middle")}>По центру Y</button>
       <button className="tool-btn" onClick={() => alignSelected("bottom")}>По низу</button>
       <label className="tool-hint">Цвет заливки <input type="color" value={shapes.find(shape => shape.id === selected)?.fillColor || shapes.find(shape => shape.id === selected)?.color || color} onChange={e => updateSelected({fillColor:e.target.value})}/></label>
+      <label className="tool-hint">Тип градиента <select className="tool-select" value={shapes.find(shape=>shape.id===selected)?.gradientType||"linear"} onChange={e=>updateSelected({gradientType:e.target.value as Shape["gradientType"]})}><option value="linear">Линейный</option><option value="radial">Радиальный</option></select></label>
       <label className="tool-hint">Градиент: начало <input type="color" value={shapes.find(shape=>shape.id===selected)?.gradientStart||"#5266dc"} onChange={e=>updateSelected({gradientStart:e.target.value})}/></label>
       <label className="tool-hint">Градиент: конец <input type="color" value={shapes.find(shape=>shape.id===selected)?.gradientEnd||"#e879f9"} onChange={e=>updateSelected({gradientEnd:e.target.value})}/></label>
       <button className="tool-btn" onClick={()=>updateSelected({gradientStart:undefined,gradientEnd:undefined})}>Убрать градиент</button>
