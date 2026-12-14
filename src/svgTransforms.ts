@@ -13,12 +13,14 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
     if (value) transforms.unshift(value);
     current = current.parentElement;
   }
+  // SVG transform lists and nested groups compose right-to-left:
+  // apply the innermost/latest operation first, then its ancestors.
   const operations = transforms.flatMap(value =>
     Array.from(value.matchAll(/(translate|scale|rotate|matrix|skewX|skewY)\s*\(([^)]*)\)/g)).map(match => ({
       type: match[1],
       values: match[2].trim().split(/[\s,]+/).map(Number)
     }))
-  );
+  ).reverse();
   if (!operations.length) return shape;
   const applyPoint = (point: Point): Point => {
     let x = point.x, y = point.y;
