@@ -14,7 +14,7 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
     current = current.parentElement;
   }
   const operations = transforms.flatMap(value =>
-    Array.from(value.matchAll(/(translate|scale|rotate)\s*\(([^)]*)\)/g)).map(match => ({
+    Array.from(value.matchAll(/(translate|scale|rotate|matrix)\s*\(([^)]*)\)/g)).map(match => ({
       type: match[1],
       values: match[2].trim().split(/[\s,]+/).map(Number)
     }))
@@ -38,6 +38,11 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
         const dx = x - cx, dy = y - cy;
         x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
         y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+      } else if (operation.type === "matrix" && values.length >= 6 && values.every(Number.isFinite)) {
+        const [a, b, c, d, e, f] = values;
+        const nextX = a * x + c * y + e;
+        const nextY = b * x + d * y + f;
+        x = nextX; y = nextY;
       }
     }
     return { ...point, x, y };
@@ -62,6 +67,12 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
       sy *= Math.abs(Number.isFinite(operation.values[1]) ? operation.values[1] : a);
     }
     if (operation.type === "rotate") rotation += Number.isFinite(operation.values[0]) ? operation.values[0] : 0;
+    if (operation.type === "matrix" && operation.values.length >= 6 && operation.values.every(Number.isFinite)) {
+      const [a, b, c] = operation.values;
+      sx *= Math.hypot(a, b);
+      sy *= Math.hypot(c, operation.values[3]);
+      rotation += Math.atan2(b, a) * 180 / Math.PI;
+    }
   }
   shape.w = Math.max(1, shape.w * sx);
   shape.h = Math.max(1, shape.h * sy);
