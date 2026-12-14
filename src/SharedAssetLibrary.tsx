@@ -38,7 +38,7 @@ export default function SharedAssetLibrary() {
           const name=attribute.name.toLowerCase(),value=attribute.value.trim();
           if(name.startsWith("on"))node.removeAttribute(attribute.name);
           else if((name==="href"||name==="xlink:href")&&value&&!value.startsWith("#")&&!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value))node.removeAttribute(attribute.name);
-          else if((name==="style"&&/url\(\s*(?!#)/i.test(value))||/javascript\s*:/i.test(value))node.removeAttribute(attribute.name);
+          else if((name==="style" && value.toLowerCase().includes("url(") && !/url\(\s*#/i.test(value)) || value.toLowerCase().includes("javascript:")) node.removeAttribute(attribute.name);
          });
         });
         return "data:image/svg+xml;base64,"+btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(root))));
