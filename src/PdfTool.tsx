@@ -3,6 +3,7 @@ import { PDFDocument, degrees } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
+import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
 (pdfjs as any).GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -213,7 +214,7 @@ export default function PdfTool() {
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
-      <div className="pdf-search-bar">
+      <AIAssistant module="pdf" context={"PDF: "+fileName+"\nСтраниц: "+pages+"\nТекущая страница: "+page+"\nЗаметки: "+notes.filter(n=>n.page===page).map(n=>n.text).join("\n")} onApply={action=>{if(action.type==="add_pdf_note"&&typeof action.text==="string"){setNotes(current=>[...current,{id:crypto.randomUUID(),page,text:action.text!,createdAt:new Date().toLocaleString()}]);}}}/>\n      <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
         <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
         <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
