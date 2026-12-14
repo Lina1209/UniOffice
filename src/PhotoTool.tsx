@@ -4,7 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
-type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[] };
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[] };
 
 type Layer = {
   id: string;
@@ -226,8 +226,11 @@ export default function PhotoTool() {
         if (stroke.clip) { target.beginPath(); target.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); target.clip(); }
         if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { target.beginPath(); target.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) target.lineTo(p.x,p.y); target.closePath(); target.clip(); }
         target.globalCompositeOperation = erase ? "destination-out" : "source-over";
-        target.strokeStyle = stroke.color; target.fillStyle = stroke.color; target.lineWidth = stroke.size;
+        target.globalAlpha = erase ? 1 : Math.max(0.01, Math.min(1, stroke.opacity ?? 1));
+        target.strokeStyle = stroke.color; target.fillStyle = stroke.color;
+        target.lineWidth = stroke.preset === "pencil" ? Math.max(1, stroke.size * 0.65) : stroke.preset === "marker" ? stroke.size * 1.6 : stroke.size;
         target.lineCap = "round"; target.lineJoin = "round";
+        if (!erase && stroke.preset === "soft") { target.shadowColor = stroke.color; target.shadowBlur = stroke.size * 0.75; }
         if (stroke.points.length === 1) { target.beginPath(); target.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); target.fill(); }
         else { target.beginPath(); target.moveTo(stroke.points[0].x, stroke.points[0].y); for (const point of stroke.points.slice(1)) target.lineTo(point.x, point.y); target.stroke(); }
         target.restore();
