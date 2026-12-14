@@ -29,7 +29,7 @@ export default function PdfTool() {
   const [signatureMode, setSignatureMode] = useState(false);
   const [formMode, setFormMode] = useState<"none" | "text" | "checkbox">("none");
   const [formFieldName, setFormFieldName] = useState("text_field");
-  const [existingFormFields, setExistingFormFields] = useState<Array<{name:string;kind:string;value:string|boolean}>>([]);
+  const [existingFormFields, setExistingFormFields] = useState<Array<{name:string;kind:string;value:string|boolean;options:string[]}>>([]);
   const [formValues, setFormValues] = useState<Record<string,string|boolean>>({});
   const signatureCanvas = useRef<HTMLCanvasElement>(null);
   const signatureDrawing = useRef(false);
@@ -84,10 +84,15 @@ export default function PdfTool() {
           const name = field.getName();
           const kind = field.constructor?.name || "PDFField";
           let value: string | boolean = "";
+          let options: string[] = [];
           if (kind === "PDFCheckBox") value = field.isChecked();
           else if (kind === "PDFTextField") value = field.getText() || "";
-          else if (kind === "PDFDropdown" || kind === "PDFOptionList" || kind === "PDFRadioGroup") value = (field.getSelected?.() || [])[0] || "";
-          return {name,kind,value};
+          else if (kind === "PDFDropdown" || kind === "PDFOptionList" || kind === "PDFRadioGroup") {
+            options = typeof field.getOptions === "function" ? field.getOptions() : [];
+            const selected = field.getSelected?.() || [];
+            value = selected[0] || "";
+          }
+          return {name,kind,value,options};
         });
         if (active) {
           setExistingFormFields(fields);
@@ -111,6 +116,7 @@ export default function PdfTool() {
         else if (item.kind === "PDFCheckBox") value ? field.check() : field.uncheck();
         else if (item.kind === "PDFDropdown" || item.kind === "PDFOptionList" || item.kind === "PDFRadioGroup") {
           if (String(value ?? "")) field.select(String(value));
+          else if (item.kind !== "PDFRadioGroup") field.clear();
         }
       }
       form.updateFieldAppearances();
@@ -477,7 +483,12 @@ export default function PdfTool() {
             <span>{field.name} <small>({field.kind.replace("PDF","")})</small></span>
             {field.kind==="PDFCheckBox"
               ? <input type="checkbox" checked={Boolean(formValues[field.name])} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.checked}))}/>
-              : <input value={String(formValues[field.name]??"")} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.value}))} />}
+              : ["PDFDropdown","PDFOptionList","PDFRadioGroup"].includes(field.kind)
+                ? <select value={String(formValues[field.name]??"")} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.value}))}>
+                    <option value="">— Не выбрано —</option>
+                    {field.options.map(option=><option key={option} value={option}>{option}</option>)}
+                  </select>
+                : <input value={String(formValues[field.name]??"")} onChange={e=>setFormValues(v=>({...v,[field.name]:e.target.value}))} />}
           </label>)}
         </div>
         <button className="tool-btn primary" disabled={busy} onClick={()=>void saveFormValues()} style={{marginTop:10}}>Сохранить заполненную форму</button>
