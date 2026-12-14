@@ -131,7 +131,7 @@ export default function VectorTool() {
         if (cancelled) return;
         if (saved?.format === "univector-project-v1" && Array.isArray(saved.shapes) &&
           saved.shapes.every((s: any) => s && Number.isFinite(s.id) &&
-            ["rect", "ellipse", "line", "text", "curve", "freehand"].includes(s.kind) &&
+            ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
             (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))))) {
           setShapes(saved.shapes);
@@ -172,7 +172,7 @@ export default function VectorTool() {
         const data = JSON.parse(String(reader.result || ""));
         const valid = data?.format === "univector-project-v1" && Array.isArray(data.shapes) &&
           data.shapes.every((s: any) => s && Number.isFinite(s.id) &&
-            ["rect", "ellipse", "line", "text", "curve", "freehand"].includes(s.kind) &&
+            ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
             (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))));
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
@@ -227,7 +227,7 @@ export default function VectorTool() {
               return {id,kind:"image",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,src:source};
             }
             case "polyline": case "polygon": {
-              const raw=(node.getAttribute("points") || "").trim().split(/[\\s,]+/).map(Number);
+              const raw=(node.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number);
               const points: Point[]=[];
               for(let i=0;i+1<raw.length;i+=2) if(Number.isFinite(raw[i]) && Number.isFinite(raw[i+1])) points.push({x:raw[i],y:raw[i+1]});
               return {id,kind:"freehand",x:0,y:0,w:0,h:0,color,points};
