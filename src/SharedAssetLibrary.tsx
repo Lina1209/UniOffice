@@ -81,7 +81,7 @@ export default function SharedAssetLibrary() {
       <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
       {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>В UniPhoto</button>}
       {(/\.pdf$/i.test(asset.name)||asset.mime==="application/pdf")&&<button className="primary-button secondary" onClick={()=>openInPdf(asset)}>В UniPDF</button>}
-      {(/\.(html?|txt)$/i.test(asset.name)||asset.mime==="text/html"||asset.mime==="text/plain")&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>В UniWriter</button>}
+      {(asset.mime.startsWith("image/")||/\.(html?|txt)$/i.test(asset.name)||asset.mime==="text/html"||asset.mime==="text/plain")&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>В UniWriter</button>}
       {(/\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
