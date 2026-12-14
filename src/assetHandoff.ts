@@ -1,4 +1,4 @@
-export type AssetEditorTarget = "photo" | "vector" | "layout";
+export type AssetEditorTarget = "photo" | "vector" | "layout" | "writer" | "pdf";
 
 export type PendingEditorAsset = {
   target: AssetEditorTarget;
