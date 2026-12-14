@@ -211,6 +211,35 @@ export default function VectorTool() {
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
+        const gradientDefinitions = new Map<string, { start: string; end: string; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number }>();
+        Array.from(xml.querySelectorAll("linearGradient,radialGradient")).forEach(gradient => {
+          const id = gradient.getAttribute("id");
+          if (!id) return;
+          const stops = Array.from(gradient.querySelectorAll("stop")).slice(0, 2);
+          const stopColor = (stop: Element) => {
+            const inline = stop.getAttribute("style") || "";
+            const styleColor = inline.split(";").map(part => part.trim()).find(part => part.startsWith("stop-color:"))?.slice(11).trim();
+            const value = styleColor || stop.getAttribute("stop-color") || "#5266dc";
+            return /^#[0-9a-f]{3,8}$/i.test(value) || /^(black|white|red|blue|green|gray|grey)$/i.test(value) ? value : "#5266dc";
+          };
+          const percent = (value: string | null, fallback: number) => {
+            if (!value) return fallback;
+            const parsed = Number(value.replace("%", ""));
+            return Number.isFinite(parsed) ? parsed : fallback;
+          };
+          const first = stops[0], last = stops[stops.length - 1];
+          const x1 = percent(gradient.getAttribute("x1"), 0), y1 = percent(gradient.getAttribute("y1"), 0);
+          const x2 = percent(gradient.getAttribute("x2"), 100), y2 = percent(gradient.getAttribute("y2"), 0);
+          gradientDefinitions.set(id, {
+            start: first ? stopColor(first) : "#5266dc",
+            end: last ? stopColor(last) : "#ffffff",
+            type: gradient.localName === "radialGradient" ? "radial" : "linear",
+            angle: Math.atan2(y2-y1, x2-x1) * 180 / Math.PI,
+            cx: percent(gradient.getAttribute("cx"), 50),
+            cy: percent(gradient.getAttribute("cy"), 50),
+            radius: percent(gradient.getAttribute("r"), 70)
+          });
+        });
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
             const value = Number(node.getAttribute(key));
@@ -220,9 +249,11 @@ export default function VectorTool() {
           const colorValue = styleValue("fill") || styleValue("stroke") || "#5266dc";
           const color = /^#[0-9a-f]{3,8}$/i.test(colorValue) ? colorValue : "#5266dc";
           const fillValue=styleValue("fill"),strokeValue=styleValue("stroke");
+          const gradientMatch = fillValue.match(/^url\(#([^)]+)\)$/);
+          const gradient = gradientMatch ? gradientDefinitions.get(gradientMatch[1]) : undefined;
           const safeColor=(value:string,fallback:string)=>/^#[0-9a-f]{3,8}$/i.test(value)||/^(black|white|red|blue|green|gray|grey)$/i.test(value)?value:fallback;
           const numericStyle=(name:string,fallback:number)=>{const value=Number(styleValue(name));return styleValue(name)!==""&&Number.isFinite(value)?value:fallback;};
-          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"]};
+          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"],...(gradient?{gradientStart:gradient.start,gradientEnd:gradient.end,gradientType:gradient.type,gradientAngle:gradient.angle,gradientCenterX:gradient.cx,gradientCenterY:gradient.cy,gradientRadius:gradient.radius}:{})};
           const id = baseId + index + 1;
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
