@@ -22,6 +22,7 @@ export default function PdfTool() {
   const [matchIndex, setMatchIndex] = useState(0);
   const [searching, setSearching] = useState(false);
   const [noteText, setNoteText] = useState("");
+  const [aiPageText, setAiPageText] = useState("");
   const [notes, setNotes] = useState<PdfNote[]>([]);
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
@@ -99,6 +100,8 @@ export default function PdfTool() {
       setNote("Не удалось открыть PDF. Возможно, файл повреждён или защищён.");
     } finally { setBusy(false); }
   }
+
+  useEffect(() => { let active=true; setAiPageText(""); (async()=>{if(!bytes)return;try{const doc=await (pdfjs as any).getDocument({data:bytes.slice()}).promise;const current=await doc.getPage(page);const text=await current.getTextContent();if(active)setAiPageText((text.items||[]).map((item:any)=>item.str||"").join(" ").slice(0,10000));}catch{if(active)setAiPageText("");}})();return()=>{active=false}; },[bytes,page]);
 
   useEffect(() => {
     let active = true;
@@ -208,13 +211,14 @@ export default function PdfTool() {
       <span className="tool-hint">{note} {saveStatus}</span>
       <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) void openProjectFile(file); e.currentTarget.value=""; }} />
     </div>
+    <AIAssistant module="pdf" context={"PDF: "+fileName+"\nСтраниц: "+pages+"\nТекущая страница: "+page+"\nТекст страницы:\n"+aiPageText+"\nЗаметки: "+notes.filter(n=>n.page===page).map(n=>n.text).join("\n")} onApply={action=>{if(action.type==="add_pdf_note"&&typeof action.text==="string"&&bytes){setNotes(current=>[...current,{id:crypto.randomUUID(),page,text:action.text!,createdAt:new Date().toLocaleString()}]);}}}/>
     {bytes ? <>
       <div className="toolbar-line">
         <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
-      <AIAssistant module="pdf" context={"PDF: "+fileName+"\nСтраниц: "+pages+"\nТекущая страница: "+page+"\nЗаметки: "+notes.filter(n=>n.page===page).map(n=>n.text).join("\n")} onApply={action=>{if(action.type==="add_pdf_note"&&typeof action.text==="string"){setNotes(current=>[...current,{id:crypto.randomUUID(),page,text:action.text!,createdAt:new Date().toLocaleString()}]);}}}/>\n      <div className="pdf-search-bar">
+\n      <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
         <button className="tool-btn" disabled={searching || !query.trim()} onClick={searchPdf}>{searching ? "Ищем…" : "Найти"}</button>
         <button className="tool-btn" disabled={!matches.length} onClick={nextMatch}>Следующее ({matches.length || 0})</button>
