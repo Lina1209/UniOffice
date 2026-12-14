@@ -173,7 +173,7 @@ export default function PhotoTool() {
       };
       const baseCanvas = document.createElement("canvas"); baseCanvas.width = canvasEl.width; baseCanvas.height = canvasEl.height;
       const baseCtx = baseCanvas.getContext("2d"); if (!baseCtx) return;
-      baseCtx.translate(canvasEl.width / 2, canvasEl.height / 2); baseCtx.rotate(rotate * Math.PI / 180);
+      baseCtx.translate(canvasEl.width / 2, canvasEl.height / 2); baseCtx.rotate(rotate * Math.PI / 180); baseCtx.scale(base.flipX ? -1 : 1, base.flipY ? -1 : 1);
       baseCtx.filter = "brightness(" + brightness + "%) contrast(" + contrast + "%) saturate(" + saturate + "%) grayscale(" + gray + "%)";
       baseCtx.drawImage(baseImage, -baseImage.width / 2, -baseImage.height / 2); baseCtx.filter = "none";
       eraseLayer(baseCanvas, base.id); ctx.drawImage(baseCanvas, 0, 0);
@@ -189,7 +189,7 @@ export default function PhotoTool() {
           const ratio = image.height / image.width;
           const layerCanvas = document.createElement("canvas"); layerCanvas.width = canvasEl.width; layerCanvas.height = canvasEl.height;
           const layerCtx = layerCanvas.getContext("2d");
-          if (layerCtx) { const drawHeight = layer.width * ratio; layerCtx.save(); layerCtx.translate(layer.x + layer.width / 2, layer.y + drawHeight / 2); layerCtx.rotate((layer.rotation || 0) * Math.PI / 180); layerCtx.drawImage(image, -layer.width / 2, -drawHeight / 2, layer.width, drawHeight); layerCtx.restore(); eraseLayer(layerCanvas, layer.id); ctx.drawImage(layerCanvas, 0, 0); }
+          if (layerCtx) { const drawHeight = layer.width * ratio; layerCtx.save(); layerCtx.translate(layer.x + layer.width / 2, layer.y + drawHeight / 2); layerCtx.rotate((layer.rotation || 0) * Math.PI / 180); layerCtx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1); layerCtx.drawImage(image, -layer.width / 2, -drawHeight / 2, layer.width, drawHeight); layerCtx.restore(); eraseLayer(layerCanvas, layer.id); ctx.drawImage(layerCanvas, 0, 0); }
         } else if (layer.type === "text") {
           const textHeight = (layer.fontSize || 42) * 1.6;
           ctx.translate(layer.x + layer.width / 2, layer.y + textHeight / 2);
@@ -429,6 +429,7 @@ export default function PhotoTool() {
           <h4>Параметры слоя</h4>
           <label>Прозрачность <b>{Math.round(selected.opacity * 100)}%</b><input type="range" min="0" max="100" value={Math.round(selected.opacity * 100)} onChange={event => updateSelected({ opacity: Number(event.target.value) / 100 })} /></label>
           <label>Поворот слоя <b>{selected.rotation || 0}°</b><input type="range" min="-180" max="180" value={selected.rotation || 0} onChange={event => updateSelected({ rotation: Number(event.target.value) })} /></label>
+          <div className="toolbar-line"><button className="tool-btn" onClick={() => updateSelected({flipX:!selected.flipX})}>Отразить ↔</button><button className="tool-btn" onClick={() => updateSelected({flipY:!selected.flipY})}>Отразить ↕</button></div>
           <label>Положение X <b>{selected.x}px</b><input type="range" min="0" max={Math.max(0, (base.width || 1) - 1)} value={Math.min(selected.x, (base.width || 1) - 1)} onChange={event => updateSelected({ x: Number(event.target.value) })} /></label>
           <label>Положение Y <b>{selected.y}px</b><input type="range" min="0" max={Math.max(0, (base.height || 1) - 1)} value={Math.min(selected.y, (base.height || 1) - 1)} onChange={event => updateSelected({ y: Number(event.target.value) })} /></label>
           {selected.type === "image" && selected.id !== base.id && <label>Ширина <b>{selected.width}px</b><input type="range" min="20" max={base.width * 2} value={selected.width} onChange={event => updateSelected({ width: Number(event.target.value) })} /></label>}
