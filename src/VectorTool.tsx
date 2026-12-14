@@ -209,6 +209,7 @@ export default function VectorTool() {
         if (xml.querySelector("parsererror") || xml.documentElement.localName !== "svg") throw new Error("Некорректный SVG-файл.");
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
+        const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
             const value = Number(node.getAttribute(key));
@@ -216,7 +217,7 @@ export default function VectorTool() {
           };
           const colorValue = node.getAttribute("fill") || node.getAttribute("stroke") || "#5266dc";
           const color = /^#[0-9a-f]{3,8}$/i.test(colorValue) ? colorValue : "#5266dc";
-          const id = Date.now() + index;
+          const id = baseId + index + 1;
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color};
             case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color}; }
