@@ -1,0 +1,67 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
+import { loadLocalProject, saveLocalProject } from "./projectStorage";
+
+type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
+const KEY = "unioffice:shared-assets:v1";
+const MAX_ITEM = 20 * 1024 * 1024;
+const MAX_TOTAL = 100 * 1024 * 1024;
+const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?)$/i.test(file.name);
+
+export default function SharedAssetLibrary() {
+ const [assets,setAssets]=useState<Asset[]>([]);
+ const [ready,setReady]=useState(false);
+ const [query,setQuery]=useState("");
+ const [message,setMessage]=useState("");
+ const input=useRef<HTMLInputElement>(null);
+ useEffect(()=>{let live=true;(async()=>{try{const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(a=>a&&typeof a.id==="string"&&typeof a.data==="string"&&typeof a.name==="string"));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
+ useEffect(()=>{if(!ready)return;const timer=window.setTimeout(()=>{saveLocalProject(KEY,assets).then(()=>setMessage("Библиотека сохранена на этом устройстве.")).catch(()=>setMessage("Не удалось сохранить библиотеку. Освободите место в браузере."));},250);return()=>window.clearTimeout(timer);},[assets,ready]);
+ const total=useMemo(()=>assets.reduce((sum,a)=>sum+a.size,0),[assets]);
+ const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
+ async function importFiles(files:FileList|null){
+  if(!files)return;
+  for(const file of Array.from(files)){
+   if(!allowed(file)){setMessage("Формат не поддерживается: "+file.name);continue;}
+   if(file.size>MAX_ITEM){setMessage("Файл больше 20 МБ: "+file.name);continue;}
+   const current=assets.reduce((sum,a)=>sum+a.size,0);
+   if(current+file.size>MAX_TOTAL){setMessage("Достигнут лимит библиотеки 100 МБ. Удалите ненужные материалы.");break;}
+   try{
+    const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);});
+    setAssets(prev=>[...prev,{id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
+    setMessage("Добавлен материал: "+file.name);
+   }catch{setMessage("Не удалось прочитать: "+file.name);}
+  }
+  if(input.current)input.current.value="";
+ }
+ function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(name?.trim())setAssets(prev=>prev.map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));}
+ function download(asset:Asset){const a=document.createElement("a");a.href=asset.data;a.download=asset.name;a.click();}
+ function remove(asset:Asset){if(window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))setAssets(prev=>prev.filter(a=>a.id!==asset.id));}
+ return <section style={{padding:24,maxWidth:1100,margin:"0 auto"}}>
+  <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
+   <div style={{display:"flex",alignItems:"center",gap:10,marginRight:"auto"}}><FolderOpen size={26}/><div><h2 style={{margin:0}}>Общая библиотека материалов</h2><small>Материалы доступны в UniOffice на этом устройстве</small></div></div>
+   <button className="primary-button" onClick={()=>input.current?.click()}><Plus size={16}/> Добавить файлы</button>
+   <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,.svg,.pdf,.txt,.html" onChange={e=>void importFiles(e.target.files)}/>
+  </div>
+  <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
+   <label style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:220,border:"1px solid var(--border,#d8deea)",borderRadius:10,padding:"9px 12px"}}><Search size={17}/><input aria-label="Поиск материалов" placeholder="Поиск по названию…" value={query} onChange={e=>setQuery(e.target.value)} style={{border:0,outline:0,background:"transparent",width:"100%"}}/></label>
+   <span>{assets.length} файлов · {(total/1024/1024).toFixed(1)} / 100 МБ</span>
+  </div>
+  {message&&<p role="status" style={{fontSize:13,color:"var(--muted,#667085)"}}>{message}</p>}
+  {!ready?<p>Открываю библиотеку…</p>:visible.length===0?<div style={{padding:36,textAlign:"center",border:"1px dashed var(--border,#d8deea)",borderRadius:14}}><FolderOpen size={32}/><p>{query?"Ничего не найдено.":"Библиотека пока пуста. Добавьте изображения, SVG, PDF или текстовые файлы."}</p></div>:
+   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
+    {visible.map(asset=><article key={asset.id} style={{border:"1px solid var(--border,#d8deea)",borderRadius:12,padding:12,minWidth:0}}>
+     <div style={{height:110,display:"grid",placeItems:"center",background:"var(--surface,#f5f7fb)",borderRadius:8,overflow:"hidden",marginBottom:10}}>
+      {asset.mime.startsWith("image/")?<img src={asset.data} alt="" style={{maxWidth:"100%",maxHeight:"100%",objectFit:"contain"}}/>:asset.mime==="application/pdf"||/\.pdf$/i.test(asset.name)?<FileText size={38}/>:<FileImage size={38}/>}
+     </div>
+     <strong title={asset.name} style={{display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{asset.name}</strong>
+     <small>{asset.type} · {(asset.size/1024).toFixed(0)} КБ</small>
+     <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
+      <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
+      <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
+      <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
+     </div>
+    </article>)}
+   </div>}
+  <p style={{fontSize:12,color:"var(--muted,#667085)",marginTop:18}}>Лимит: 20 МБ на файл и 100 МБ на библиотеку. Данные хранятся локально в браузере и не синхронизируются автоматически между устройствами.</p>
+ </section>;
+}
