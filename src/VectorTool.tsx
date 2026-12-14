@@ -208,6 +208,29 @@ export default function VectorTool() {
       try {
         const xml = new DOMParser().parseFromString(String(reader.result || ""), "image/svg+xml");
         if (xml.querySelector("parsererror") || xml.documentElement.localName !== "svg") throw new Error("Некорректный SVG-файл.");
+        // Expand simple local <use> references before importing objects so reusable
+        // symbols and icons become ordinary editable vector elements.
+        const useNodes = Array.from(xml.querySelectorAll("use"));
+        if (useNodes.length > 500) throw new Error("Слишком много ссылок SVG <use> (максимум 500).");
+        for (const use of useNodes) {
+          const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
+          const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+          if (!ref) continue;
+          const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
+          if (!target || target === use || target.localName === "use" || target.localName === "symbol" || target.localName === "svg" || target.querySelector("use")) continue;
+          if (!["g","rect","circle","ellipse","line","text","polyline","polygon","image","path"].includes(target.localName)) continue;
+          const wrapper = xml.createElementNS("http://www.w3.org/2000/svg", "g");
+          for (const attribute of Array.from(use.attributes)) {
+            if (["href","xlink:href","id","x","y","width","height","transform"].includes(attribute.name)) continue;
+            wrapper.setAttribute(attribute.name, attribute.value);
+          }
+          const x = Number(use.getAttribute("x") || 0), y = Number(use.getAttribute("y") || 0);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          const transform = [use.getAttribute("transform") || "", (x || y) ? `translate(${x} ${y})` : ""].filter(Boolean).join(" ");
+          if (transform) wrapper.setAttribute("transform", transform);
+          wrapper.appendChild(target.cloneNode(true));
+          use.parentNode?.replaceChild(wrapper, use);
+        }
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
