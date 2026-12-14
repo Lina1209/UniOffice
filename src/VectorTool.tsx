@@ -357,6 +357,7 @@ export default function VectorTool() {
                 const values=tokens.slice(i,i+7).map(Number);i+=7;
                 if(!values.every(Number.isFinite))return undefined;
                 let [rx,ry,rotation,largeArcFlag,sweepFlag,px,py]=values;
+                if(![0,1].includes(largeArcFlag)||![0,1].includes(sweepFlag))return undefined;
                 const x0=x,y0=y;
                 const x1=relative?x0+px:px,y1=relative?y0+py:py;
                 rx=Math.abs(rx);ry=Math.abs(ry);
