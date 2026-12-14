@@ -1,4 +1,4 @@
-import type { Point } from "./svgTransformTypes";
+type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 
 type TransformableShape = {
   x: number; y: number; w: number; h: number;
