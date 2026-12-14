@@ -43,6 +43,8 @@ export default function PhotoTool() {
   const [tool, setTool] = useState<"brush" | "eraser" | "select" | "lasso" | "move" | "resize" | "object">("brush");
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
+  const [brushPreset, setBrushPreset] = useState<"soft" | "hard" | "marker" | "pencil">("hard");
+  const [brushOpacity, setBrushOpacity] = useState(100);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [redoStrokes, setRedoStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
@@ -296,7 +298,7 @@ export default function PhotoTool() {
     const id = makeId(); activeStroke.current = id;
     setRedoStrokes([]);
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, opacity: brushOpacity / 100, preset: brushPreset, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
@@ -489,6 +491,8 @@ export default function PhotoTool() {
           <h4>Кисть и маска слоя</h4><p className="tool-hint">Включите «Выбор объекта» и нажмите на слой на холсте, чтобы выбрать его. Затем используйте «Перемещение слоя» или «Изменить размер». Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
+          <label>Кисть <select value={brushPreset} onChange={event => setBrushPreset(event.target.value as typeof brushPreset)}><option value="hard">Жёсткая</option><option value="soft">Мягкая</option><option value="marker">Маркер</option><option value="pencil">Карандаш</option></select></label>
+          <label>Непрозрачность <b>{brushOpacity}%</b><input type="range" min="1" max="100" value={brushOpacity} onChange={event => setBrushOpacity(Number(event.target.value))} /></label>
           <div className="toolbar-line"><button className="tool-btn" disabled={!strokes.length} onClick={() => { const last = strokes[strokes.length - 1]; if (!last) return; setStrokes(strokes.slice(0, -1)); setRedoStrokes([...redoStrokes, last]); }}>Отменить действие</button><button className="tool-btn" disabled={!redoStrokes.length} onClick={() => { const last = redoStrokes[redoStrokes.length - 1]; if (!last) return; setRedoStrokes(redoStrokes.slice(0, -1)); setStrokes([...strokes, last]); }}>Повторить действие</button></div>
           <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes([])}>Очистить рисунок</button>
         </section>
