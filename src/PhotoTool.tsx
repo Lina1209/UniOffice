@@ -30,6 +30,26 @@ type Layer = {
   visible: boolean;
 };
 
+function normalizeStrokes(input: any[], validLayerIds?: Set<string>): Stroke[] {
+  return input.filter((stroke: any) =>
+    stroke && typeof stroke.id === "string" &&
+    (stroke.mode === "brush" || stroke.mode === "eraser") &&
+    Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
+    stroke.points.every((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)) &&
+    Number.isFinite(stroke.size) && stroke.size > 0 &&
+    (!stroke.layerId || !validLayerIds || validLayerIds.has(stroke.layerId))
+  ).map((stroke: any) => ({
+    ...stroke,
+    size: Math.max(0.1, Math.min(500, stroke.size)),
+    opacity: Number.isFinite(stroke.opacity) ? Math.max(0.01, Math.min(1, stroke.opacity)) : 1,
+    preset: ["soft", "hard", "marker", "pencil"].includes(stroke.preset) ? stroke.preset : "hard",
+    points: stroke.points.map((point: any) => ({ x: point.x, y: point.y })),
+    clipPolygon: Array.isArray(stroke.clipPolygon) && stroke.clipPolygon.length >= 3
+      ? stroke.clipPolygon.filter((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)).map((point: any) => ({ x: point.x, y: point.y }))
+      : undefined
+  }));
+}
+
 const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PhotoTool() {
@@ -71,14 +91,11 @@ export default function PhotoTool() {
               Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
               (layer.type !== "image" || typeof layer.src === "string"))) {
           const validIds = new Set(saved.layers.map((layer: any) => layer.id));
-          const safeStrokes = saved.strokes.filter((stroke: any) => stroke && typeof stroke.id === "string" &&
-            (stroke.mode === "brush" || stroke.mode === "eraser") && Array.isArray(stroke.points) &&
-            stroke.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) &&
-            Number.isFinite(stroke.size) && (!stroke.layerId || validIds.has(stroke.layerId)));
+          const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
           setSelectedId(saved.layers[0].id);
           setStrokes(safeStrokes);
-          setRedoStrokes(Array.isArray(saved.redoStrokes) ? saved.redoStrokes.filter((stroke: any) => stroke && typeof stroke.id === "string" && (stroke.mode === "brush" || stroke.mode === "eraser") && Array.isArray(stroke.points) && stroke.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) && Number.isFinite(stroke.size)) : []);
+          setRedoStrokes(Array.isArray(saved.redoStrokes) ? normalizeStrokes(saved.redoStrokes, validIds) : []);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
           const a = saved.adjustments || {};
           setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
@@ -361,20 +378,20 @@ export default function PhotoTool() {
         const validStrokes = project.strokes.every((stroke: any) =>
           stroke && typeof stroke.id === "string" &&
           (stroke.mode === "brush" || stroke.mode === "eraser") &&
-          Array.isArray(stroke.points) &&
+          Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
           stroke.points.every((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)) &&
-          Number.isFinite(stroke.size)
+          Number.isFinite(stroke.size) && stroke.size > 0
         );
         if (!validLayers || !validStrokes || !project.layers.some((layer: any) => layer.type === "image")) {
           throw new Error("В проекте обнаружены повреждённые данные.");
         }
         const ids = new Set(project.layers.map((layer: any) => layer.id));
-        const safeStrokes = project.strokes.filter((stroke: any) => !stroke.layerId || ids.has(stroke.layerId));
+        const safeStrokes = normalizeStrokes(project.strokes, ids);
         const nextLayers = project.layers as Layer[];
         setLayers(nextLayers);
         setSelectedId(nextLayers.find(layer => layer.type === "image")?.id || nextLayers[0].id);
         setStrokes(safeStrokes as Stroke[]);
-        setRedoStrokes(Array.isArray(project.redoStrokes) ? project.redoStrokes as Stroke[] : []);
+        setRedoStrokes(Array.isArray(project.redoStrokes) ? normalizeStrokes(project.redoStrokes, ids) : []);
         setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
         const a = project.adjustments || {};
         setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
