@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { saveFileAs } from "./fileActions";
 import "./tools.css";
 
 (pdfjs as any).GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -58,16 +59,13 @@ export default function PdfTool() {
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
 
-  function saveProjectFile() {
+  async function saveProjectFile() {
     if (!bytes) return;
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const project = { format: "unipdf-project-v1", fileName, page, notes, pdfBase64: btoa(binary) };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url;
-    a.download = fileName.replace(/\.pdf$/i, "") + ".unipdf.json"; a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await saveFileAs(blob, fileName.replace(/\.pdf$/i, "") + ".unipdf.json");
   }
 
   async function openProjectFile(file: File) {
@@ -119,9 +117,7 @@ export default function PdfTool() {
 
   async function save(data: Uint8Array, name: string) {
     const blob = new Blob([data as BlobPart], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = name; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await saveFileAs(blob, name);
   }
 
   async function mutate(fn: (doc: PDFDocument) => Promise<void> | void, name: string) {
@@ -212,7 +208,7 @@ export default function PdfTool() {
     </div>
     {bytes ? <>
       <div className="toolbar-line">
-        <button className="tool-btn" onClick={saveProjectFile}>Сохранить проект UniPDF</button>
+        <button className="tool-btn" onClick={saveProjectFile}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
       </div>
