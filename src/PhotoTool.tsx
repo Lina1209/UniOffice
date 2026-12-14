@@ -43,6 +43,7 @@ export default function PhotoTool() {
   const [brushColor, setBrushColor] = useState("#e53935");
   const [brushSize, setBrushSize] = useState(8);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [redoStrokes, setRedoStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
   const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
@@ -73,6 +74,7 @@ export default function PhotoTool() {
           setLayers(saved.layers);
           setSelectedId(saved.layers[0].id);
           setStrokes(safeStrokes);
+          setRedoStrokes(Array.isArray(saved.redoStrokes) ? saved.redoStrokes.filter((stroke: any) => stroke && typeof stroke.id === "string" && (stroke.mode === "brush" || stroke.mode === "eraser") && Array.isArray(stroke.points) && stroke.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) && Number.isFinite(stroke.size)) : []);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
           const a = saved.adjustments || {};
           setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
@@ -93,13 +95,13 @@ export default function PhotoTool() {
     setSaveStatus("Сохранение…");
     const timer = window.setTimeout(() => {
       saveLocalProject("uniphoto:current", {
-        format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes,
+        format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes, redoStrokes,
         adjustments: { brightness, contrast, saturate, gray, rotate }, selection
       }).then(() => setSaveStatus("Автосохранено"))
         .catch(() => setSaveStatus("Не удалось автосохранить проект"));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [storageReady, layers, strokes, brightness, contrast, saturate, gray, rotate, selection]);
+  }, [storageReady, layers, strokes, redoStrokes, brightness, contrast, saturate, gray, rotate, selection]);
 
 
   function readImage(file: File, isBase: boolean) {
@@ -287,6 +289,7 @@ export default function PhotoTool() {
     }
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
     const id = makeId(); activeStroke.current = id;
+    setRedoStrokes([]);
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
   }
@@ -314,7 +317,7 @@ export default function PhotoTool() {
     const project = {
       format: "uniphoto-project-v1",
       savedAt: new Date().toISOString(),
-      layers, strokes,
+      layers, strokes, redoStrokes,
       adjustments: { brightness, contrast, saturate, gray, rotate },
       selection
     };
@@ -360,6 +363,7 @@ export default function PhotoTool() {
         setLayers(nextLayers);
         setSelectedId(nextLayers.find(layer => layer.type === "image")?.id || nextLayers[0].id);
         setStrokes(safeStrokes as Stroke[]);
+        setRedoStrokes(Array.isArray(project.redoStrokes) ? project.redoStrokes as Stroke[] : []);
         setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
         const a = project.adjustments || {};
         setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
@@ -406,6 +410,7 @@ export default function PhotoTool() {
       setLayers([cropped]);
       setSelectedId(cropped.id);
       setStrokes([]);
+      setRedoStrokes([]);
       setSelection(null);
       setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0);
       setTool("brush");
@@ -486,7 +491,7 @@ export default function PhotoTool() {
           <h4>Кисть и маска слоя</h4><p className="tool-hint">Включите «Выбор объекта» и нажмите на слой на холсте, чтобы выбрать его. Затем используйте «Перемещение слоя» или «Изменить размер». Для изменения ширины изображения или размера текста включите «Изменить размер» и потяните по холсту вправо или влево. Ластик доступен для выбранного слоя изображения.</p>
           <label>Цвет кисти<input type="color" value={brushColor} onChange={event => setBrushColor(event.target.value)} /></label>
           <label>Размер <b>{brushSize}px</b><input type="range" min="1" max="80" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))} /></label>
-          <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => current.slice(0, -1))}>Отменить последний штрих</button>
+          <div className="toolbar-line"><button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes(current => { const last = current[current.length - 1]; if (!last) return current; setRedoStrokes(stack => [...stack, last]); return current.slice(0, -1); })}>Отменить действие</button><button className="tool-btn" disabled={!redoStrokes.length} onClick={() => setRedoStrokes(current => { const last = current[current.length - 1]; if (!last) return current; setStrokes(stack => [...stack, last]); return current.slice(0, -1); })}>Повторить действие</button></div>
           <button className="tool-btn" disabled={!strokes.length} onClick={() => setStrokes([])}>Очистить рисунок</button>
         </section>
         <section className="photo-adjust">
