@@ -233,7 +233,12 @@ export default function VectorTool() {
               const raw=(node.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number);
               const points: Point[]=[];
               for(let i=0;i+1<raw.length;i+=2) if(Number.isFinite(raw[i]) && Number.isFinite(raw[i+1])) points.push({x:raw[i],y:raw[i+1]});
-              return {id,kind:"freehand",x:0,y:0,w:0,h:0,color,points};
+              const closed=node.localName==="polygon";
+              const fillValue=node.getAttribute("fill"),strokeValue=node.getAttribute("stroke");
+              const safeSvgColor=(value:string|null,fallback:string)=>value&&(/^#[0-9a-f]{3,8}$/i.test(value)||/^(black|white|red|blue|green|gray|grey)$/i.test(value))?value:fallback;
+              const fillColor=safeSvgColor(fillValue,closed?"#000000":"#5266dc"),strokeColor=safeSvgColor(strokeValue,"#5266dc");
+              const strokeWidth=Math.max(0,Math.min(100,Number(node.getAttribute("stroke-width"))||1));
+              return {id,kind:"freehand",x:0,y:0,w:0,h:0,color,points,closed,fillColor,strokeColor,strokeWidth,fillEnabled:closed&&fillValue!=="none",strokeEnabled:!!strokeValue&&strokeValue!=="none"};
             }
             default: return {id,kind:"rect",x:0,y:0,w:1,h:1,color};
           }
