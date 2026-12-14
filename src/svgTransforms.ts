@@ -14,7 +14,7 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
     current = current.parentElement;
   }
   const operations = transforms.flatMap(value =>
-    Array.from(value.matchAll(/(translate|scale|rotate|matrix)\s*\(([^)]*)\)/g)).map(match => ({
+    Array.from(value.matchAll(/(translate|scale|rotate|matrix|skewX|skewY)\s*\(([^)]*)\)/g)).map(match => ({
       type: match[1],
       values: match[2].trim().split(/[\s,]+/).map(Number)
     }))
@@ -43,6 +43,10 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
         const nextX = a * x + c * y + e;
         const nextY = b * x + d * y + f;
         x = nextX; y = nextY;
+      } else if (operation.type === "skewX") {
+        x += Math.tan((values[0] || 0) * Math.PI / 180) * y;
+      } else if (operation.type === "skewY") {
+        y += Math.tan((values[0] || 0) * Math.PI / 180) * x;
       }
     }
     return { ...point, x, y };
@@ -79,5 +83,9 @@ export function applySvgAncestorTransforms<T extends TransformableShape>(shape: 
   shape.x = center.x - shape.w / 2;
   shape.y = center.y - shape.h / 2;
   if (rotation) shape.rotation = ((shape.rotation || 0) + rotation) % 360;
+  const skewX = operations.filter(operation => operation.type === "skewX").reduce((sum, operation) => sum + (operation.values[0] || 0), 0);
+  const skewY = operations.filter(operation => operation.type === "skewY").reduce((sum, operation) => sum + (operation.values[0] || 0), 0);
+  if (skewX) (shape as T & { skewX?: number }).skewX = skewX;
+  if (skewY) (shape as T & { skewY?: number }).skewY = skewY;
   return shape;
 }
