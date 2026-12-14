@@ -25,6 +25,7 @@ export default function PdfTool() {
   const [annotationMode, setAnnotationMode] = useState<"none" | "text" | "highlight">("none");
   const [annotationText, setAnnotationText] = useState("Комментарий");
   const [aiPageText, setAiPageText] = useState("");
+  const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<PdfNote[]>([]);
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
@@ -121,6 +122,36 @@ export default function PdfTool() {
     })();
     return () => { active = false; };
   }, [bytes, page, pages]);
+
+
+  useEffect(() => {
+    let active = true;
+    setThumbnails({});
+    if (!bytes || !pages) return () => { active = false; };
+    (async () => {
+      try {
+        const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+        const count = Math.min(doc.numPages, 80);
+        for (let index = 1; index <= count; index++) {
+          if (!active) return;
+          const pdfPage = await doc.getPage(index);
+          const viewport = pdfPage.getViewport({ scale: 0.22 });
+          const thumb = document.createElement("canvas");
+          thumb.width = Math.ceil(viewport.width);
+          thumb.height = Math.ceil(viewport.height);
+          const context = thumb.getContext("2d");
+          if (!context) continue;
+          await pdfPage.render({ canvasContext: context, viewport }).promise;
+          if (active) setThumbnails(current => ({ ...current, [index]: thumb.toDataURL("image/jpeg", 0.72) }));
+          thumb.width = 0;
+          thumb.height = 0;
+        }
+      } catch {
+        if (active) setNote("Миниатюры страниц не удалось построить.");
+      }
+    })();
+    return () => { active = false; };
+  }, [bytes, pages]);
 
   async function save(data: Uint8Array, name: string) {
     const blob = new Blob([data as BlobPart], { type: "application/pdf" });
@@ -277,6 +308,14 @@ export default function PdfTool() {
         <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
       </div>
       <div className="pdf-workspace">
+        <aside className="pdf-thumbnails" aria-label="Миниатюры страниц" style={{width:150,minWidth:110,maxHeight:"75vh",overflowY:"auto",display:"flex",flexDirection:"column",gap:8,padding:8,borderRight:"1px solid #ddd"}}>
+          <strong>Страницы ({pages})</strong>
+          {Array.from({length:Math.min(pages,80)},(_,i)=>i+1).map(number=><button key={number} type="button" className={"tool-btn "+(page===number?"primary":"")} onClick={()=>setPage(number)} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:6}} aria-label={"Перейти к странице "+number}>
+            {thumbnails[number] ? <img src={thumbnails[number]} alt={"Страница "+number} style={{display:"block",maxWidth:"100%",maxHeight:150,objectFit:"contain",background:"#fff"}}/> : <span style={{height:100,display:"grid",placeItems:"center"}}>Загрузка…</span>}
+            <span>{number}</span>
+          </button>)}
+          {pages>80&&<small>Показаны первые 80 страниц для экономии памяти.</small>}
+        </aside>
         <div className="pdf-canvas-wrap"><canvas ref={canvas} onClick={placePdfAnnotation} style={{ cursor: annotationMode === "none" ? "default" : "crosshair" }} /></div>
         <aside className="pdf-notes-panel">
           <h4>Заметки к документу</h4>
