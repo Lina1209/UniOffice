@@ -19,6 +19,8 @@ export default function LayoutTool(){
  const [showGrid,setShowGrid]=useState(false);
  const [showGuides,setShowGuides]=useState(false);
  const [dragging,setDragging]=useState<number|null>(null);
+ const [resizing,setResizing]=useState<{id:number;startX:number;startY:number;width:number;height:number;ratio:number}|null>(null);
+ const [lockRatio,setLockRatio]=useState(true);
  const [projectTitle,setProjectTitle]=useState("Без названия");
  const [saveState,setSaveState]=useState("Загрузка проекта…");
  const [ready,setReady]=useState(false);
@@ -37,7 +39,7 @@ export default function LayoutTool(){
  function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
- function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(dragging===null||!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
+ function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;if(resizing){const dx=(e.clientX-resizing.startX)/scale;const dy=(e.clientY-resizing.startY)/scale;let width=Math.max(40,Math.min(540,resizing.width+dx));let height=Math.max(20,Math.min(800,resizing.height+dy));if(lockRatio){const ratio=resizing.ratio||1;if(Math.abs(dx)>=Math.abs(dy))height=Math.max(20,Math.min(800,width/ratio));else width=Math.max(40,Math.min(540,height*ratio));}patch(resizing.id,{width,height});return}if(dragging===null)return;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
  function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const colWidth=(595-108-(columns-1)*18)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:54+col*(colWidth+18),y:55+row*190,width:colWidth}}))}
  function duplicatePage(){
   const nextPage=pageCount+1;
@@ -82,11 +84,12 @@ export default function LayoutTool(){
   </div>
   <div className="layout-editor">
    <div className="layout-canvas-area">
-    <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)}>
+    <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>{setDragging(null);setResizing(null)}} onPointerCancel={()=>{setDragging(null);setResizing(null)}}>
      {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
       {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)} style={{height:b.height,objectFit:b.imageFit||"contain"}}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
+      {selected===b.id&&<button type="button" className="layout-resize-handle" aria-label="Изменить размер блока" title="Потяните, чтобы изменить размер" onPointerDown={e=>{e.preventDefault();e.stopPropagation();setSelected(b.id);setResizing({id:b.id,startX:e.clientX,startY:e.clientY,width:b.width,height:b.height,ratio:b.width/Math.max(1,b.height)});(e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId)}}/>}
      </div>)}
     </div>
    </div>
@@ -106,6 +109,7 @@ export default function LayoutTool(){
      </>:<><p>Изображение: {active.text}</p><label>Вписывание изображения<select className="tool-select" value={active.imageFit||"contain"} onChange={e=>patch(active.id,{imageFit:e.target.value as Block["imageFit"]})}><option value="contain">Вписать целиком</option><option value="cover">Заполнить рамку</option><option value="fill">Растянуть по рамке</option></select></label></>}
      <label>Позиция X<input type="number" min="0" max="595" value={Math.round(active.x)} onChange={e=>patch(active.id,{x:Math.max(0,Math.min(595-active.width,Number(e.target.value)||0))})}/></label>
      <label>Позиция Y<input type="number" min="0" max="842" value={Math.round(active.y)} onChange={e=>patch(active.id,{y:Math.max(0,Math.min(842-active.height,Number(e.target.value)||0))})}/></label>
+     <label className="layout-ratio-lock"><input type="checkbox" checked={lockRatio} onChange={e=>setLockRatio(e.target.checked)}/> Сохранять пропорции при изменении размера</label>
      <label>Ширина (px)<input type="number" min="40" max="540" value={active.width} onChange={e=>patch(active.id,{width:Math.max(40,Math.min(540,Number(e.target.value)||40))})}/></label>
      <label>Высота (px)<input type="number" min="20" max="800" value={active.height} onChange={e=>patch(active.id,{height:Math.max(20,Math.min(800,Number(e.target.value)||20))})}/></label>
      <button className="tool-btn danger" onClick={()=>{setBlocks(b=>b.filter(x=>x.id!==active.id));setSelected(0)}}>Удалить блок</button>
