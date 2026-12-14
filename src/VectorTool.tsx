@@ -223,7 +223,7 @@ export default function VectorTool() {
           const numericStyle=(name:string,fallback:number)=>{const value=Number(styleValue(name));return styleValue(name)!==""&&Number.isFinite(value)?value:fallback;};
           const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"]};
           const id = baseId + index + 1;
-          const shape: Shape = (() => {
+          const createShape = (): Shape => {
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
             case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color,...importedStyle}; }
@@ -248,7 +248,8 @@ export default function VectorTool() {
             }
             default: return {id,kind:"rect",x:0,y:0,w:1,h:1,color};
           }
-          }})();
+          }};
+          const shape = createShape();
           const transforms: string[] = [];
           let ancestor: Element | null = node;
           while (ancestor) { const value = ancestor.getAttribute("transform"); if (value) transforms.unshift(value); ancestor = ancestor.parentElement; }
