@@ -689,7 +689,7 @@ export default function PhotoTool() {
       const transforms=[layer.rotation?"rotate("+layer.rotation+" "+cx+" "+cy+")":"",layer.flipX||layer.flipY?"translate("+(layer.flipX?2*cx:0)+" "+(layer.flipY?2*cy:0)+") scale("+(layer.flipX?-1:1)+" "+(layer.flipY?-1:1)+")":""].filter(Boolean).join(" ");
       const open="<g opacity=\""+Math.max(0,Math.min(1,layer.opacity))+"\""+(transforms?" transform=\""+transforms+"\"":"")+">";
       if(layer.type==="image"&&layer.src) return open+"<image href=\""+esc(layer.src)+"\" x=\""+layer.x+"\" y=\""+layer.y+"\" width=\""+layer.width+"\" height=\""+layerHeight+"\" preserveAspectRatio=\"none\"/></g>";
-      if(layer.type==="text") return open+"<text x=\""+layer.x+"\" y=\""+(layer.y+(layer.fontSize||24))+"\" font-family=\"Arial,sans-serif\" font-size=\""+(layer.fontSize||24)+"\" fill=\""+esc(layer.color||"#111111")+"\">"+esc(layer.text||"")+"</text></g>";
+      if(layer.type==="text") return open+"<text x=\""+layer.x+"\" y=\""+(layer.y+(layer.fontSize||24))+"\" font-family=\""+esc(layer.fontFamily||"Arial,sans-serif")+"\" font-size=\""+(layer.fontSize||24)+"\" font-weight=\""+(layer.fontWeight||"normal")+"\" font-style=\""+(layer.fontStyle||"normal")+"\" fill=\""+esc(layer.color||"#111111")+"\">"+esc(layer.text||"")+"</text></g>";
       return "";
     }).join("");
     const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
