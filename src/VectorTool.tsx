@@ -26,6 +26,7 @@ export default function VectorTool() {
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectedNode, setSelectedNode] = useState<{ id: number; index: number } | null>(null);
+  const [scalePercent, setScalePercent] = useState(100);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number; ids: number[] } | null>(null);
   const nodeDrag = useRef<{ id: number; index: number; handle?: "in" | "out" } | null>(null);
@@ -470,6 +471,46 @@ export default function VectorTool() {
       ? { ...shape, rotation: Math.max(-360, Math.min(360, (shape.rotation || 0) + delta)) }
       : shape));
   }
+  function scaleSelection(percent: number) {
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const targets = shapes.filter(shape => ids.has(shape.id));
+    if (!targets.length) return;
+    const bounds = targets.map(shape => {
+      const points = shape.points || [];
+      const isPath = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
+      return {
+        left: isPath ? Math.min(...points.map(point => point.x)) : shape.x,
+        top: isPath ? Math.min(...points.map(point => point.y)) : shape.y,
+        right: isPath ? Math.max(...points.map(point => point.x)) : shape.x + shape.w,
+        bottom: isPath ? Math.max(...points.map(point => point.y)) : shape.y + shape.h
+      };
+    });
+    const centerX = (Math.min(...bounds.map(box => box.left)) + Math.max(...bounds.map(box => box.right))) / 2;
+    const centerY = (Math.min(...bounds.map(box => box.top)) + Math.max(...bounds.map(box => box.bottom))) / 2;
+    const factor = Math.max(0.1, Math.min(4, percent / 100));
+    const scalePoint = (point: {x:number;y:number}) => ({
+      x: centerX + (point.x - centerX) * factor,
+      y: centerY + (point.y - centerY) * factor
+    });
+    setShapes(items => items.map(shape => {
+      if (!ids.has(shape.id)) return shape;
+      const position = scalePoint({x:shape.x,y:shape.y});
+      return {
+        ...shape,
+        x: position.x,
+        y: position.y,
+        w: Math.max(1, shape.w * factor),
+        h: Math.max(1, shape.h * factor),
+        points: shape.points?.map(point => ({
+          ...point,
+          ...scalePoint(point),
+          handleIn: point.handleIn ? scalePoint(point.handleIn) : undefined,
+          handleOut: point.handleOut ? scalePoint(point.handleOut) : undefined
+        })),
+        strokeWidth: shape.strokeWidth === undefined ? undefined : Math.max(0.25, shape.strokeWidth * factor)
+      };
+    }));
+  }
   function duplicateSelected() {
     const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
     const sources = shapes.filter(shape => ids.includes(shape.id));
@@ -706,6 +747,9 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={()=>{setShapes(items=>items.map(shape=>selectedIds.includes(shape.id)?{...shape,flipY:!shape.flipY}:shape));}}>Отразить всё по вертикали</button>
       <button className="tool-btn" onClick={()=>transformSelectionRotation(-15)}>Повернуть все −15°</button>
       <button className="tool-btn" onClick={()=>transformSelectionRotation(15)}>Повернуть все +15°</button>
+      <label className="tool-hint">Масштаб группы, % <input className="tool-input" type="number" min="10" max="400" step="5" value={scalePercent} onChange={e=>setScalePercent(Math.max(10,Math.min(400,Number(e.target.value)||10)))}/></label>
+      <button className="tool-btn" onClick={()=>scaleSelection(scalePercent)}>Применить масштаб ко всем</button>
+      <button className="tool-btn" onClick={()=>{setScalePercent(100);scaleSelection(100);}}>Масштаб 100%</button>
     </div>}
     {selected !== null && <div className="toolbar-line">
       <button className="tool-btn danger" onClick={() => { const ids = selectedIds.length > 1 ? selectedIds : [selected]; setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedIds.length || 1})</button>
