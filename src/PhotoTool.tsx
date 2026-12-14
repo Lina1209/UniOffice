@@ -28,6 +28,7 @@ type Layer = {
   maskInverted?: boolean;
   maskPolygon?: { x:number; y:number }[];
   visible: boolean;
+  locked?: boolean;
 };
 
 function normalizeStrokes(input: any[], validLayerIds?: Set<string>): Stroke[] {
@@ -280,11 +281,11 @@ export default function PhotoTool() {
         if (!selected || selected.id === base?.id) return;
         event.preventDefault();
         duplicateSelected();
-      } else if ((event.key === "Delete" || event.key === "Backspace") && selected && selected.id !== base?.id) {
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selected && selected.id !== base?.id && !selected.locked) {
         event.preventDefault();
         setLayers(current => current.filter(layer => layer.id !== selected.id));
         setSelectedId(base?.id || "");
-      } else if (selected && selected.id !== base?.id && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+      } else if (selected && selected.id !== base?.id && !selected.locked && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
         event.preventDefault();
         const step = event.shiftKey ? 10 : 1;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
@@ -314,7 +315,7 @@ export default function PhotoTool() {
     return { x: (event.clientX - rect.left) * (target.width / rect.width), y: (event.clientY - rect.top) * (target.height / rect.height) };
   }
   function startHandleResize(event: React.PointerEvent<HTMLElement>) {
-    if (!selected || selected.id === base?.id) return;
+    if (!selected || selected.id === base?.id || selected.locked) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -345,17 +346,18 @@ export default function PhotoTool() {
       return;
     }
     if (tool === "move") {
-      if (!selected || selected.id === base.id) return;
+      if (!selected || selected.id === base.id || selected.locked) return;
       moveStart.current = { x: point.x, y: point.y, layerX: selected.x, layerY: selected.y, layerId: selected.id };
       activeStroke.current = "move";
       return;
     }
     if (tool === "resize") {
-      if (!selected || selected.id === base.id) return;
+      if (!selected || selected.id === base.id || selected.locked) return;
       resizeStart.current = { x: point.x, y: point.y, width: selected.width, height: selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width), fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
       activeStroke.current = "resize";
       return;
     }
+    if (tool === "eraser" && selected?.locked) return;
     if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); setPolygonSelection([]); return; }
     if (tool === "lasso") { activeStroke.current = "lasso"; setPolygonSelection([point]); setSelection(null); return; }
     const id = makeId(); activeStroke.current = id;
@@ -510,8 +512,8 @@ export default function PhotoTool() {
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Прямоугольное выделение</button>
       <button className={tool === "lasso" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("lasso")}>Лассо</button>
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
-      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
-      <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
+      <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("move")}>Перемещение слоя</button>
+      <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn primary" disabled={!base || (!selection && polygonSelection.length < 3) || (!!selection && (selection.width < 2 || selection.height < 2))} onClick={cropToSelection}>Обрезать по выделению</button>
       <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
@@ -525,21 +527,22 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "nwse-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selected && selected.id !== base.id && selected.visible && tool === "resize" && <div className="photo-transform-handles" onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{left:(selected.x/(canvas.current?.width||1)*100)+"%",top:(selected.y/(canvas.current?.height||1)*100)+"%",width:(selected.width/(canvas.current?.width||1)*100)+"%",height:(((selected.type==="text"?(selected.fontSize||42)*1.6:(selected.height||selected.width)*selected.width/(selected.sourceWidth||selected.width))/(canvas.current?.height||1))*100)+"%",transform:`rotate(${selected.rotation||0}deg)`,transformOrigin:"center center"}}><i className="handle-nw" onPointerDown={startHandleResize}/><i className="handle-ne" onPointerDown={startHandleResize}/><i className="handle-sw" onPointerDown={startHandleResize}/><i className="handle-se" onPointerDown={startHandleResize}/></div>}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "nwse-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selected && selected.id !== base.id && selected.visible && !selected.locked && tool === "resize" && <div className="photo-transform-handles" onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{left:(selected.x/(canvas.current?.width||1)*100)+"%",top:(selected.y/(canvas.current?.height||1)*100)+"%",width:(selected.width/(canvas.current?.width||1)*100)+"%",height:(((selected.type==="text"?(selected.fontSize||42)*1.6:(selected.height||selected.width)*selected.width/(selected.sourceWidth||selected.width))/(canvas.current?.height||1))*100)+"%",transform:`rotate(${selected.rotation||0}deg)`,transformOrigin:"center center"}}><i className="handle-nw" onPointerDown={startHandleResize}/><i className="handle-ne" onPointerDown={startHandleResize}/><i className="handle-sw" onPointerDown={startHandleResize}/><i className="handle-se" onPointerDown={startHandleResize}/></div>}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
           <div className="photo-layer-list">
             {[...layers].reverse().map(layer => <div className={`photo-layer-row ${selectedId === layer.id ? "active" : ""}`} key={layer.id}>
               <button className="photo-layer-name" onClick={() => setSelectedId(layer.id)} title={layer.name}>{layer.type === "text" ? "T" : "▧"} {layer.name}</button>
+              <button className="photo-layer-icon" title={layer.locked ? "Разблокировать слой" : "Заблокировать слой"} onClick={() => setLayers(current => current.map(item => item.id === layer.id ? { ...item, locked: !item.locked } : item))}>{layer.locked ? "🔒" : "🔓"}</button>
               <button className="photo-layer-icon" title={layer.visible ? "Скрыть" : "Показать"} onClick={() => setLayers(current => current.map(item => item.id === layer.id ? { ...item, visible: !item.visible } : item))}>{layer.visible ? "◉" : "○"}</button>
-              <button className="photo-layer-icon" title="Удалить слой" disabled={layer.id === base.id} onClick={() => { setLayers(current => current.filter(item => item.id !== layer.id)); if (selectedId === layer.id) setSelectedId(base.id); }}>×</button>
+              <button className="photo-layer-icon" title="Удалить слой" disabled={layer.id === base.id || layer.locked} onClick={() => { setLayers(current => current.filter(item => item.id !== layer.id)); if (selectedId === layer.id) setSelectedId(base.id); }}>×</button>
             </div>)}
           </div>
           <div className="toolbar-line">
             <button className="tool-btn" onClick={duplicateSelected} disabled={!selected || selected.id === base.id}>Дублировать</button>
-            <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id}>Ниже</button>
-            <button className="tool-btn" onClick={() => moveLayer(1)} disabled={!selected || selected.id === base.id}>Выше</button>
+            <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id || selected.locked}>Ниже</button>
+            <button className="tool-btn" onClick={() => moveLayer(1)} disabled={!selected || selected.id === base.id || selected.locked}>Выше</button>
           </div>
         </section>
         {selected && <section className="photo-adjust">
