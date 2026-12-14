@@ -252,7 +252,7 @@ export default function VectorTool() {
           const transforms: string[] = [];
           let ancestor: Element | null = node;
           while (ancestor) { const value = ancestor.getAttribute("transform"); if (value) transforms.unshift(value); ancestor = ancestor.parentElement; }
-          const operations = transforms.flatMap(value => Array.from(value.matchAll(/(translate|scale|rotate)\s*\\(([^)]*)\\)/g)).map(match => ({ type: match[1], values: match[2].trim().split(/[\s,]+/).map(Number) })));
+          const operations = transforms.flatMap(value => Array.from(value.matchAll(/(translate|scale|rotate)\s*\(([^)]*)\\)/g)).map(match => ({ type: match[1], values: match[2].trim().split(/[\s,]+/).map(Number) })));
           if (operations.length) {
             const applyPoint = (point: Point): Point => {
               let x = point.x, y = point.y;
