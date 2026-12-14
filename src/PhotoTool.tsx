@@ -189,6 +189,7 @@ export default function PhotoTool() {
           layerRedo.current = restoreHistorySnapshots(saved.history?.redo);
           refreshLayerHistory(value => value + 1);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
+          setPolygonSelection(Array.isArray(saved.polygonSelection) && saved.polygonSelection.length >= 3 && saved.polygonSelection.length <= 20000 && saved.polygonSelection.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? saved.polygonSelection : []);
           const a = saved.adjustments || {};
           setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
           setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
@@ -210,12 +211,12 @@ export default function PhotoTool() {
       saveLocalProject("uniphoto:current", {
         format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes, redoStrokes,
         history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
-        adjustments: { brightness, contrast, saturate, gray, rotate }, selection
+        adjustments: { brightness, contrast, saturate, gray, rotate }, selection, polygonSelection
       }).then(() => setSaveStatus("Автосохранено"))
         .catch(() => setSaveStatus("Не удалось автосохранить проект"));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [storageReady, layers, strokes, redoStrokes, brightness, contrast, saturate, gray, rotate, selection, historyVersion]);
+  }, [storageReady, layers, strokes, redoStrokes, brightness, contrast, saturate, gray, rotate, selection, polygonSelection, historyVersion]);
 
 
   function readImage(file: File, isBase: boolean) {
@@ -563,7 +564,7 @@ export default function PhotoTool() {
   }
   function stopDrawing() { if (activeStroke.current === "lasso" && polygonSelection.length < 3) setPolygonSelection([]); activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
-  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
+  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection, polygonSelection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
@@ -571,7 +572,7 @@ export default function PhotoTool() {
       layers, strokes, redoStrokes,
       history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
       adjustments: { brightness, contrast, saturate, gray, rotate },
-      selection
+      selection, polygonSelection
     };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
     await saveFileAs(blob, "uniphoto-project.uniphoto.json");
@@ -620,6 +621,7 @@ export default function PhotoTool() {
         layerRedo.current = restoreHistorySnapshots(project.history?.redo);
         refreshLayerHistory(value => value + 1);
         setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
+        setPolygonSelection(Array.isArray(project.polygonSelection) && project.polygonSelection.length >= 3 && project.polygonSelection.length <= 20000 && project.polygonSelection.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? project.polygonSelection : []);
         const a = project.adjustments || {};
         setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
         setContrast(Number.isFinite(a.contrast) ? a.contrast : 100);
