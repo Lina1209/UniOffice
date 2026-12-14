@@ -4,7 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
-type Block = { id:number; type:"text"|"image"; text:string; src?:string; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
+type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right" };
 const initial:Block[]=[
  {id:1,type:"text",text:"Заголовок публикации",x:54,y:55,width:480,height:90,page:1,fontSize:28,color:"#202b42",align:"left"},
  {id:2,type:"text",text:"Добавьте сюда текст вашей книги, журнала или каталога. Создавайте блоки, меняйте оформление и размещайте материалы на странице.",x:54,y:155,width:480,height:180,page:1,fontSize:15,color:"#354158",align:"left"}
@@ -34,7 +34,7 @@ export default function LayoutTool(){
  async function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});await saveFileAs(blob,(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json");setSaveState("Файл проекта сохранён");}
  function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(data?.format!=="unilayout-project-v1"||!Array.isArray(data.blocks)||!data.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image")&&typeof b.text==="string"))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
  function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
- function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
+ function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
  function moveDrag(e:React.PointerEvent<HTMLDivElement>){if(dragging===null||!pageRef.current)return;const rect=pageRef.current.getBoundingClientRect();const scale=rect.width/595;const b=blocks.find(x=>x.id===dragging);if(!b)return;patch(dragging,{x:Math.max(0,Math.min(595-b.width,(e.clientX-rect.left)/scale-b.width/2)),y:Math.max(0,Math.min(842-b.height,(e.clientY-rect.top)/scale-14))})}
@@ -85,7 +85,7 @@ export default function LayoutTool(){
     <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)}>
      {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
-      {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)}/>}
+      {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)} style={{height:b.height,objectFit:b.imageFit||"contain"}}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
      </div>)}
     </div>
@@ -103,7 +103,7 @@ export default function LayoutTool(){
       <label>Размер шрифта<input type="number" min="8" max="96" value={active.fontSize} onChange={e=>patch(active.id,{fontSize:Math.max(8,Math.min(96,Number(e.target.value)||8))})}/></label>
       <label>Цвет текста<input type="color" value={active.color} onChange={e=>patch(active.id,{color:e.target.value})}/></label>
       <label>Выравнивание<select className="tool-select" value={active.align} onChange={e=>patch(active.id,{align:e.target.value as Block["align"]})}><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
-     </>:<p>Изображение: {active.text}</p>}
+     </>:<><p>Изображение: {active.text}</p><label>Вписывание изображения<select className="tool-select" value={active.imageFit||"contain"} onChange={e=>patch(active.id,{imageFit:e.target.value as Block["imageFit"]})}><option value="contain">Вписать целиком</option><option value="cover">Заполнить рамку</option><option value="fill">Растянуть по рамке</option></select></label></>}
      <label>Позиция X<input type="number" min="0" max="595" value={Math.round(active.x)} onChange={e=>patch(active.id,{x:Math.max(0,Math.min(595-active.width,Number(e.target.value)||0))})}/></label>
      <label>Позиция Y<input type="number" min="0" max="842" value={Math.round(active.y)} onChange={e=>patch(active.id,{y:Math.max(0,Math.min(842-active.height,Number(e.target.value)||0))})}/></label>
      <label>Ширина (px)<input type="number" min="40" max="540" value={active.width} onChange={e=>patch(active.id,{width:Math.max(40,Math.min(540,Number(e.target.value)||40))})}/></label>
