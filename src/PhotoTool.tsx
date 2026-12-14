@@ -21,6 +21,9 @@ type Layer = {
   flipX?: boolean;
   flipY?: boolean;
   fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
   color?: string;
   opacity: number;
   blendMode?: GlobalCompositeOperation;
@@ -325,7 +328,7 @@ export default function PhotoTool() {
           ctx.translate(layer.x + layer.width / 2, layer.y + textHeight / 2);
           ctx.rotate((layer.rotation || 0) * Math.PI / 180);
           ctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
-          ctx.font = `600 ${layer.fontSize || 42}px Arial, sans-serif`;
+          ctx.font = `${layer.fontStyle === "italic" ? "italic " : ""}${layer.fontWeight === "bold" ? "700" : "600"} ${layer.fontSize || 42}px ${layer.fontFamily || "Arial"}, sans-serif`;
           ctx.fillStyle = layer.color || "#ffffff";
           ctx.textBaseline = "top";
           ctx.shadowColor = "rgba(0,0,0,.45)";
@@ -777,6 +780,9 @@ export default function PhotoTool() {
           {selected.type === "image" && selected.id !== base.id && <label>Ширина, px<input type="number" min="20" max={base.width*2} value={Math.round(selected.width)} onChange={event=>updateSelected({width:Math.max(20,Math.min(base.width*2,Number(event.target.value)||20))})}/></label>}
           {selected.type === "text" && <>
             <label>Размер текста <b>{selected.fontSize}px</b><input type="range" min="12" max="160" value={selected.fontSize || 42} onChange={event => updateSelected({ fontSize: Number(event.target.value) })} /></label>
+            <label>Шрифт<select value={selected.fontFamily || "Arial"} onChange={event=>updateSelected({fontFamily:event.target.value})}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Verdana</option><option>Courier New</option></select></label>
+            <label>Начертание<select value={selected.fontWeight || "normal"} onChange={event=>updateSelected({fontWeight:event.target.value as "normal"|"bold"})}><option value="normal">Обычный</option><option value="bold">Полужирный</option></select></label>
+            <label>Стиль<select value={selected.fontStyle || "normal"} onChange={event=>updateSelected({fontStyle:event.target.value as "normal"|"italic"})}><option value="normal">Прямой</option><option value="italic">Курсив</option></select></label>
             <label>Цвет текста <input type="color" value={selected.color || "#ffffff"} onChange={event => updateSelected({ color: event.target.value })} /></label>
             <label>Текст<input type="text" value={selected.text || ""} onChange={event => updateSelected({ text: event.target.value, name: event.target.value.slice(0, 24) })} /></label>
           </>}
