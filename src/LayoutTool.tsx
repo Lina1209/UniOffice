@@ -18,6 +18,8 @@ export default function LayoutTool(){
  const [columns,setColumns]=useState(1);
  const [showGrid,setShowGrid]=useState(false);
  const [showGuides,setShowGuides]=useState(false);
+ const [bleedInset,setBleedInset]=useState(18);
+ const [marginInset,setMarginInset]=useState(42);
  const [dragging,setDragging]=useState<number|null>(null);
  const [resizing,setResizing]=useState<{id:number;startX:number;startY:number;width:number;height:number;ratio:number}|null>(null);
  const [lockRatio,setLockRatio]=useState(true);
@@ -29,9 +31,9 @@ export default function LayoutTool(){
  const imageInput=useRef<HTMLInputElement>(null);
 
  const active=blocks.find(b=>b.id===selected);
- const projectData=()=>({format:"unilayout-project-v1",title:projectTitle,blocks,pageCount,columns,updatedAt:new Date().toISOString()});
- useEffect(()=>{let cancelled=false;(async()=>{try{const saved=await loadLocalProject<any>("unilayout:current");if(cancelled)return;if(saved?.format==="unilayout-project-v1"&&Array.isArray(saved.blocks)&&saved.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image"))){setBlocks(saved.blocks);setPageCount(Math.max(1,Number(saved.pageCount)||1));setPage(1);setColumns([1,2,3].includes(saved.columns)?saved.columns:1);setProjectTitle(typeof saved.title==="string"?saved.title:"Без названия");setSaveState("Восстановлен предыдущий проект");}else setSaveState("Новый проект");}catch{setSaveState("Автосохранение недоступно");}finally{if(!cancelled)setReady(true)}})();return()=>{cancelled=true}},[]);
- useEffect(()=>{if(!ready)return;setSaveState("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("unilayout:current",projectData()).then(()=>setSaveState("Сохранено автоматически")).catch(()=>setSaveState("Не удалось сохранить автоматически"));},650);return()=>window.clearTimeout(timer)},[ready,blocks,pageCount,columns,projectTitle]);
+ const projectData=()=>({format:"unilayout-project-v1",title:projectTitle,blocks,pageCount,columns,bleedInset,marginInset,updatedAt:new Date().toISOString()});
+ useEffect(()=>{let cancelled=false;(async()=>{try{const saved=await loadLocalProject<any>("unilayout:current");if(cancelled)return;if(saved?.format==="unilayout-project-v1"&&Array.isArray(saved.blocks)&&saved.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image"))){setBlocks(saved.blocks);setPageCount(Math.max(1,Number(saved.pageCount)||1));setPage(1);setColumns([1,2,3].includes(saved.columns)?saved.columns:1);setBleedInset(Number.isFinite(saved.bleedInset)?Math.max(0,Math.min(120,saved.bleedInset)):18);setMarginInset(Number.isFinite(saved.marginInset)?Math.max(0,Math.min(160,saved.marginInset)):42);setProjectTitle(typeof saved.title==="string"?saved.title:"Без названия");setSaveState("Восстановлен предыдущий проект");}else setSaveState("Новый проект");}catch{setSaveState("Автосохранение недоступно");}finally{if(!cancelled)setReady(true)}})();return()=>{cancelled=true}},[]);
+ useEffect(()=>{if(!ready)return;setSaveState("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("unilayout:current",projectData()).then(()=>setSaveState("Сохранено автоматически")).catch(()=>setSaveState("Не удалось сохранить автоматически"));},650);return()=>window.clearTimeout(timer)},[ready,blocks,pageCount,columns,projectTitle,bleedInset,marginInset]);
  async function saveCurrentProject(){try{await saveLocalProject("unilayout:current",projectData());setSaveState("Сохранено");}catch{setSaveState("Ошибка сохранения");}}
  async function saveProjectFile(){const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});await saveFileAs(blob,(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json");setSaveState("Файл проекта сохранён");}
  function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(data?.format!=="unilayout-project-v1"||!Array.isArray(data.blocks)||!data.blocks.every((b:any)=>b&&Number.isFinite(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.page)&&(b.type==="text"||b.type==="image")&&typeof b.text==="string"))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
@@ -75,6 +77,7 @@ export default function LayoutTool(){
    <button className="tool-btn" disabled={page>=pageCount} onClick={()=>setPage(p=>p+1)}>Следующая →</button>
    <button className="tool-btn" onClick={()=>setShowGrid(v=>!v)}>{showGrid?"Скрыть сетку":"Показать сетку"}</button>
    <button className="tool-btn" onClick={()=>setShowGuides(v=>!v)}>{showGuides?"Скрыть направляющие":"Поля и вылеты"}</button>
+   {showGuides&&<><label className="tool-hint">Вылет, px <input className="tool-input" type="number" min="0" max="120" value={bleedInset} onChange={e=>setBleedInset(Math.max(0,Math.min(120,Number(e.target.value)||0)))}/></label><label className="tool-hint">Поле, px <input className="tool-input" type="number" min="0" max="160" value={marginInset} onChange={e=>setMarginInset(Math.max(0,Math.min(160,Number(e.target.value)||0)))}/></label></>}
    <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
    <button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
    <button className="tool-btn" onClick={()=>projectInput.current?.click()}>Открыть проект</button>
@@ -85,7 +88,7 @@ export default function LayoutTool(){
   <div className="layout-editor">
    <div className="layout-canvas-area">
     <div ref={pageRef} className={showGrid?"layout-page layout-page-grid":"layout-page"} onPointerMove={moveDrag} onPointerUp={()=>{setDragging(null);setResizing(null)}} onPointerCancel={()=>{setDragging(null);setResizing(null)}}>
-     {showGuides&&<div className="layout-guides" aria-hidden="true"><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
+     {showGuides&&<div className="layout-guides" aria-hidden="true" style={{"--layout-bleed":`${bleedInset}px`,"--layout-margin":`${marginInset}px`} as React.CSSProperties}><span className="layout-guide-bleed"/><span className="layout-guide-margin"/></div>}
      {blocks.filter(b=>b.page===page).map(b=><div key={b.id} className={selected===b.id?"layout-block selected":"layout-block"} style={{left:b.x,top:b.y,width:b.width,minHeight:b.height}} onPointerDown={e=>startDrag(e,b)}>
       {b.type==="text"?<textarea aria-label="Текстовый блок" value={b.text} onFocus={()=>setSelected(b.id)} onChange={e=>patch(b.id,{text:e.target.value})} style={{fontSize:b.fontSize,color:b.color,textAlign:b.align,minHeight:b.height}}/>:<img className="layout-image" src={b.src} alt={b.text} draggable={false} onClick={()=>setSelected(b.id)} style={{height:b.height,objectFit:b.imageFit||"contain"}}/>}
       <span className="drag-hint">Перетащите блок · {b.type==="text"?"текст":"изображение"}</span>
