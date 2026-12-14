@@ -215,7 +215,7 @@ export default function VectorTool() {
         Array.from(xml.querySelectorAll("linearGradient,radialGradient")).forEach(gradient => {
           const id = gradient.getAttribute("id");
           if (!id) return;
-          const stops = Array.from(gradient.querySelectorAll("stop")).slice(0, 2);
+          const stops = Array.from(gradient.querySelectorAll("stop")).slice(0, 32);
           const stopColor = (stop: Element) => {
             const inline = stop.getAttribute("style") || "";
             const styleColor = inline.split(";").map(part => part.trim()).find(part => part.startsWith("stop-color:"))?.slice(11).trim();
