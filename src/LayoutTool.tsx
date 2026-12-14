@@ -4,6 +4,7 @@ import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
+import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right"; fontFamily?:string; fontWeight?: "normal"|"bold"; fontStyle?: "normal"|"italic" };
@@ -197,6 +198,26 @@ export default function LayoutTool(){
   const blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"});
   const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=`unilayout-page-${page}.svg`;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
+ async function savePageSvgToLibrary(){
+  const dimensions=pageDimensions();
+  const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const pageBlocks=blocks.filter(block=>block.page===page);
+  const elements=pageBlocks.map(block=>{
+   if(block.type==="text"){
+    const anchor=block.align==="center"?"middle":block.align==="right"?"end":"start";
+    const x=block.x+(block.align==="center"?block.width/2:block.align==="right"?block.width-6:6);
+    const maxChars=Math.max(1,Math.floor((block.width-12)/(block.fontSize*.56)));
+    const lines:string[]=[];
+    for(const paragraph of block.text.split(/\r?\n/)){let line="";for(const word of paragraph.split(/\s+/)){const candidate=line?line+" "+word:word;if(line&&candidate.length>maxChars){lines.push(line);line=word;}else line=candidate;}lines.push(line);}
+    return `<text x="${x}" y="${block.y+block.fontSize}" fill="${esc(block.color)}" font-family="${esc(block.fontFamily||"Arial")}" font-weight="${block.fontWeight||"normal"}" font-style="${block.fontStyle||"normal"}" font-size="${block.fontSize}" text-anchor="${anchor}">${lines.map((line,index)=>`<tspan x="${x}" dy="${index===0?0:block.fontSize*1.45}">${esc(line)}</tspan>`).join("")}</text>`;
+   }
+   if(block.type==="image"&&block.src){const fit=block.imageFit==="contain"?"xMidYMid meet":block.imageFit==="cover"?"xMidYMid slice":"none";return `<image x="${block.x}" y="${block.y}" width="${block.width}" height="${block.height}" href="${esc(block.src)}" preserveAspectRatio="${fit}"/>`;}
+   return "";
+  }).join("");
+  const svgText=`<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions.width}" height="${dimensions.height}" viewBox="0 0 ${dimensions.width} ${dimensions.height}">${elements}</svg>`;
+  try{await saveBlobToSharedLibrary(new Blob([svgText],{type:"image/svg+xml;charset=utf-8"}),`unilayout-page-${page}.svg`);setSaveState("SVG страницы добавлен в общую библиотеку");}
+  catch(error){window.alert(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку.");}
+ }
  async function exportPdf(){
   try{
    const pdf=await PDFDocument.create();
@@ -255,6 +276,7 @@ export default function LayoutTool(){
    <button className="tool-btn" onClick={()=>projectInput.current?.click()}>Открыть проект</button>
    <input ref={projectInput} hidden type="file" accept=".unilayout.json,.json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)openProjectFile(f);e.currentTarget.value=""}}/>
    <button className="tool-btn" onClick={exportCurrentPageSvg}>Экспорт SVG для UniVector</button>
+   <button className="tool-btn" onClick={savePageSvgToLibrary}>В общую библиотеку</button>
    <button className="tool-btn" onClick={exportPdf}>Экспорт PDF</button>
    <span className="tool-hint">Страница {page} из {pageCount}</span>
   </div>
