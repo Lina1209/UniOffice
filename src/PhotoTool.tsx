@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
+import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number } };
@@ -377,7 +378,7 @@ export default function PhotoTool() {
     }, type, 0.92);
   }
 
-  return <div className="tool-wrap">
+  return <div className="tool-wrap">\n    <AIAssistant module="photo" context={"Растровый проект. Основное изображение: "+(base?base.width+"×"+base.height:"не загружено")+"\nСлои: "+layers.map(l=>l.type+(l.text?": "+l.text:"")+" ("+l.name+")").join("; ")+"\nТекущая коррекция: яркость "+brightness+", контраст "+contrast+", насыщенность "+saturate+", ч/б "+gray} onApply={action=>{if(action.type==="add_text_layer"&&typeof action.text==="string"&&base){const id=makeId();setLayers(current=>[...current,{id,name:action.text!.slice(0,24),type:"text",text:action.text!,x:Math.round(base.width*.1),y:Math.round(base.height*.1),width:Math.round(base.width*.8),height:80,fontSize:42,color:"#ffffff",opacity:1,visible:true}]);setSelectedId(id);}else if(action.type==="set_photo_adjustments"){if(Number.isFinite(action.brightness))setBrightness(Math.max(0,Math.min(200,action.brightness!)));if(Number.isFinite(action.contrast))setContrast(Math.max(0,Math.min(200,action.contrast!)));if(Number.isFinite(action.saturation))setSaturate(Math.max(0,Math.min(200,action.saturation!)));if(Number.isFinite(action.grayscale))setGray(Math.max(0,Math.min(200,action.grayscale!)));}}}/>
     <div className="toolbar-line">
       <label className="tool-btn primary">Открыть фото<input hidden type="file" accept="image/*" onChange={event => {
         const file = event.target.files?.[0]; if (file) readImage(file, true); event.currentTarget.value = "";
