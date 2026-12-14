@@ -312,7 +312,7 @@ export default function VectorTool() {
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
           } else if (primitive.localName === "path") {
             const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
-            if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqSsTtZz]/.test(token)))return undefined;
+            if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqSsTtZzAa]/.test(token)))return undefined;
             let command="",x=0,y=0,startX=0,startY=0,i=0,lastCubicX=0,lastCubicY=0,lastQuadraticX=0,lastQuadraticY=0,lastSegmentCommand="";
             while(i<tokens.length){
               if(/^[a-zA-Z]$/.test(tokens[i]))command=tokens[i++];
@@ -352,6 +352,42 @@ export default function VectorTool() {
                 const c2x=relative?x0+values[0]:values[0],c2y=relative?y0+values[1]:values[1],x3=relative?x0+values[2]:values[2],y3=relative?y0+values[3]:values[3];
                 for(let step=1;step<=16;step++){const t=step/16,u=1-t;addPoint(u*u*u*x0+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x3,u*u*u*y0+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*y3);}
                 x=x3;y=y3;lastCubicX=c2x;lastCubicY=c2y;lastSegmentCommand="S";
+              } else if(command==="A"||command==="a"){
+                if(i+6>=tokens.length)return undefined;
+                const values=tokens.slice(i,i+7).map(Number);i+=7;
+                if(!values.every(Number.isFinite))return undefined;
+                let [rx,ry,rotation,largeArcFlag,sweepFlag,px,py]=values;
+                const x0=x,y0=y;
+                const x1=relative?x0+px:px,y1=relative?y0+py:py;
+                rx=Math.abs(rx);ry=Math.abs(ry);
+                if(rx===0||ry===0){x=x1;y=y1;addPoint(x,y);lastSegmentCommand="A";continue;}
+                if(x0===x1&&y0===y1){lastSegmentCommand="A";continue;}
+                const phi=rotation*Math.PI/180,cosPhi=Math.cos(phi),sinPhi=Math.sin(phi);
+                const dx=(x0-x1)/2,dy=(y0-y1)/2;
+                const xp=cosPhi*dx+sinPhi*dy,yp=-sinPhi*dx+cosPhi*dy;
+                const scale=xp*xp/(rx*rx)+yp*yp/(ry*ry);
+                if(scale>1){const factor=Math.sqrt(scale);rx*=factor;ry*=factor;}
+                const numerator=Math.max(0,rx*rx*ry*ry-rx*rx*yp*yp-ry*ry*xp*xp);
+                const denominator=rx*rx*yp*yp+ry*ry*xp*xp;
+                const sign=(largeArcFlag===sweepFlag)?-1:1;
+                const coefficient=denominator===0?0:sign*Math.sqrt(numerator/denominator);
+                const cxp=coefficient*(rx*yp/ry),cyp=coefficient*(-ry*xp/rx);
+                const cx=cosPhi*cxp-sinPhi*cyp+(x0+x1)/2;
+                const cy=sinPhi*cxp+cosPhi*cyp+(y0+y1)/2;
+                const angle=(ux:number,uy:number,vx:number,vy:number)=>{
+                  return Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy);
+                };
+                const ux=(xp-cxp)/rx,uy=(yp-cyp)/ry,vx=(-xp-cxp)/rx,vy=(-yp-cyp)/ry;
+                const startAngle=angle(1,0,ux,uy);
+                let deltaAngle=angle(ux,uy,vx,vy);
+                if(!sweepFlag&&deltaAngle>0)deltaAngle-=Math.PI*2;
+                if(sweepFlag&&deltaAngle<0)deltaAngle+=Math.PI*2;
+                const steps=Math.max(8,Math.ceil(Math.abs(deltaAngle)/(Math.PI/24)));
+                for(let step=1;step<=steps;step++){
+                  const theta=startAngle+deltaAngle*step/steps;
+                  addPoint(cx+rx*cosPhi*Math.cos(theta)-ry*sinPhi*Math.sin(theta),cy+rx*sinPhi*Math.cos(theta)+ry*cosPhi*Math.sin(theta));
+                }
+                x=x1;y=y1;lastSegmentCommand="A";
               }
             }
           } else return undefined;
