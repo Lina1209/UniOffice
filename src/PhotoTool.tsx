@@ -680,7 +680,7 @@ export default function PhotoTool() {
   function exportLayeredSvg() {
     if (!base) return;
     const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-    const width=Math.max(1,base.width),height=Math.max(1,base.height);
+    const width=Math.max(1,base.sourceWidth||base.width),height=Math.max(1,base.height||base.width);
     const content=layers.filter(layer=>layer.visible).map(layer=>{
       const layerHeight=layer.height||layer.width,cx=layer.x+layer.width/2,cy=layer.y+layerHeight/2;
       const transforms=[layer.rotation?"rotate("+layer.rotation+" "+cx+" "+cy+")":"",layer.flipX||layer.flipY?"translate("+(layer.flipX?2*cx:0)+" "+(layer.flipY?2*cy:0)+") scale("+(layer.flipX?-1:1)+" "+(layer.flipY?-1:1)+")":""].filter(Boolean).join(" ");
