@@ -28,7 +28,7 @@ export default function VectorTool() {
   const [selectedNode, setSelectedNode] = useState<{ id: number; index: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
-  const nodeDrag = useRef<{ id: number; index: number } | null>(null);
+  const nodeDrag = useRef<{ id: number; index: number; handle?: "in" | "out" } | null>(null);
   const drawing = useRef<number | null>(null);
   const history = useRef<Shape[][]>([[]]);
   const historyIndex = useRef(0);
@@ -221,6 +221,14 @@ export default function VectorTool() {
     setShapes(items => items.map(shape => shape.id === id
       ? { ...shape, points: shape.points?.map((p, i) => i === index ? point : p) } : shape));
   }
+  function updateNodeHandle(id: number, index: number, handle: "in" | "out", point: Point) {
+    setShapes(items => items.map(shape => {
+      if (shape.id !== id || !shape.points?.[index]) return shape;
+      const points = shape.points.map((item, i) => i === index ? { ...item, [handle === "in" ? "handleIn" : "handleOut"]: point, smooth: true } : item);
+      return { ...shape, points };
+    }));
+  }
+
   function addPathNode() {
     if (selected === null) return;
     const shape = shapes.find(item => item.id === selected);
@@ -312,7 +320,11 @@ export default function VectorTool() {
   }
   function moveCanvas(event: React.PointerEvent<SVGSVGElement>) {
     const p = pointFromEvent(event);
-    if (nodeDrag.current) { updateNode(nodeDrag.current.id, nodeDrag.current.index, p); return; }
+    if (nodeDrag.current) {
+      if (nodeDrag.current.handle) updateNodeHandle(nodeDrag.current.id, nodeDrag.current.index, nodeDrag.current.handle, p);
+      else updateNode(nodeDrag.current.id, nodeDrag.current.index, p);
+      return;
+    }
     if (drawing.current !== null) {
       setShapes(items => items.map(shape => shape.id === drawing.current
         ? { ...shape, points: [...(shape.points || []), p] } : shape));
@@ -493,6 +505,10 @@ export default function VectorTool() {
               : shape.kind === "text" ? <text x={shape.x} y={shape.y + 30} fontSize="30" fill={shape.fillEnabled === false ? "none" : (shape.fillColor || shape.color)} stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 0} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"}>{shape.text}</text>
               : <path d={pathData(shape)} fill="none" stroke={shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color)} strokeWidth={shape.strokeWidth ?? 4} opacity={shape.opacity ?? .95} strokeDasharray={shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined} strokeLinecap={shape.lineCap || "round"} strokeLinejoin={shape.lineJoin || "round"} />}
             {(selected === shape.id || selectedIds.includes(shape.id)) && <g className="vector-selection">
+              {shape.points?.map((point, index) => point.smooth ? <g key={`handles-${index}`}>
+                {point.handleIn && <><line x1={point.x} y1={point.y} x2={point.handleIn.x} y2={point.handleIn.y} stroke="#16a34a" strokeDasharray="3 3"/><circle className="vector-handle" cx={point.handleIn.x} cy={point.handleIn.y} r="5" fill="#fff" stroke="#16a34a" strokeWidth="2" style={{cursor:"crosshair"}} onPointerDown={event=>{event.stopPropagation();setSelected(shape.id);setSelectedNode({id:shape.id,index});nodeDrag.current={id:shape.id,index,handle:"in"};svg.current?.setPointerCapture(event.pointerId);}}/></>}
+                {point.handleOut && <><line x1={point.x} y1={point.y} x2={point.handleOut.x} y2={point.handleOut.y} stroke="#16a34a" strokeDasharray="3 3"/><circle className="vector-handle" cx={point.handleOut.x} cy={point.handleOut.y} r="5" fill="#fff" stroke="#16a34a" strokeWidth="2" style={{cursor:"crosshair"}} onPointerDown={event=>{event.stopPropagation();setSelected(shape.id);setSelectedNode({id:shape.id,index});nodeDrag.current={id:shape.id,index,handle:"out"};svg.current?.setPointerCapture(event.pointerId);}}/></>}
+              </g> : null)}
               {shape.kind !== "curve" && shape.kind !== "freehand" && <rect x={shape.x-5} y={shape.y-5} width={shape.w+10} height={shape.h+10} fill="none" stroke="#f59e0b" strokeDasharray="5 4" />}
               {(shape.kind === "curve" || shape.kind === "freehand") && shape.points?.map((p, index) => <g key={index}>
                 {shape.kind === "curve" && (index === 1 || index === 2) && <line className="vector-handle" x1={shape.points![index === 1 ? 0 : 3].x} y1={shape.points![index === 1 ? 0 : 3].y} x2={p.x} y2={p.y} stroke="#9aa3b3" strokeDasharray="4 3" />}
