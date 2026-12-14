@@ -700,7 +700,7 @@ export default function PhotoTool() {
     } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
   }
 
-  function exportLayeredSvg() {
+  function exportLayeredSvg(saveToLibrary = false) {
     if (!base) return;
     const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     const width=Math.max(1,base.sourceWidth||base.width),height=Math.max(1,base.height||base.width);
@@ -713,7 +713,9 @@ export default function PhotoTool() {
       return "";
     }).join("");
     const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
-    void saveFileAs(new Blob([svgText],{type:"image/svg+xml;charset=utf-8"}),"unioffice-photo-layers.svg");
+    const blob=new Blob([svgText],{type:"image/svg+xml;charset=utf-8"});
+    if(saveToLibrary) void saveBlobToSharedLibrary(blob,"unioffice-photo-layers.svg").then(()=>setSaveStatus("Слои SVG добавлены в общую библиотеку")).catch(error=>window.alert(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."));
+    else void saveFileAs(blob,"unioffice-photo-layers.svg");
   }
   async function saveCompositeToLibrary() {
     const source=canvas.current;
@@ -759,6 +761,7 @@ export default function PhotoTool() {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
       }} /></label>
       <button className="tool-btn" disabled={!base} onClick={exportLayeredSvg}>Экспорт слоёв SVG</button>
+      <button className="tool-btn" disabled={!base} onClick={()=>exportLayeredSvg(true)}>Слои SVG в библиотеку</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={saveCompositeToLibrary}>В общую библиотеку</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
