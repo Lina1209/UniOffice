@@ -677,6 +677,21 @@ export default function PhotoTool() {
     } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
   }
 
+  function exportLayeredSvg() {
+    if (!base) return;
+    const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const width=Math.max(1,base.width),height=Math.max(1,base.height);
+    const content=layers.filter(layer=>layer.visible).map(layer=>{
+      const layerHeight=layer.height||layer.width,cx=layer.x+layer.width/2,cy=layer.y+layerHeight/2;
+      const transforms=[layer.rotation?"rotate("+layer.rotation+" "+cx+" "+cy+")":"",layer.flipX||layer.flipY?"translate("+(layer.flipX?2*cx:0)+" "+(layer.flipY?2*cy:0)+") scale("+(layer.flipX?-1:1)+" "+(layer.flipY?-1:1)+")":""].filter(Boolean).join(" ");
+      const open="<g opacity=\""+Math.max(0,Math.min(1,layer.opacity))+"\""+(transforms?" transform=\""+transforms+"\"":"")+">";
+      if(layer.type==="image"&&layer.src) return open+"<image href=\""+esc(layer.src)+"\" x=\""+layer.x+"\" y=\""+layer.y+"\" width=\""+layer.width+"\" height=\""+layerHeight+"\" preserveAspectRatio=\"none\"/></g>";
+      if(layer.type==="text") return open+"<text x=\""+layer.x+"\" y=\""+(layer.y+(layer.fontSize||24))+"\" font-family=\"Arial,sans-serif\" font-size=\""+(layer.fontSize||24)+"\" fill=\""+esc(layer.color||"#111111")+"\">"+esc(layer.text||"")+"</text></g>";
+      return "";
+    }).join("");
+    const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
+    void saveFileAs(new Blob([svgText],{type:"image/svg+xml;charset=utf-8"}),"unioffice-photo-layers.svg");
+  }
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
       if (!blob) return;
@@ -711,6 +726,7 @@ export default function PhotoTool() {
       <label className="tool-btn">Открыть проект<input hidden type="file" accept="application/json,.json" onChange={event => {
         const file = event.target.files?.[0]; if (file) loadProject(file); event.currentTarget.value = "";
       }} /></label>
+      <button className="tool-btn" disabled={!base} onClick={exportLayeredSvg}>Экспорт слоёв SVG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
