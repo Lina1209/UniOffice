@@ -371,6 +371,12 @@ export default function PhotoTool() {
 
   useEffect(() => {
     function handleLayerKeys(event: KeyboardEvent) {
+    if (event.key === "Escape" && (selection || polygonSelection.length)) {
+      setSelection(null);
+      setPolygonSelection([]);
+      setPolygonSelectionInverted(false);
+      return;
+    }
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
@@ -697,7 +703,7 @@ export default function PhotoTool() {
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn primary" disabled={!base || polygonSelectionInverted || (!selection && polygonSelection.length < 3) || (!!selection && (selection.width < 2 || selection.height < 2))} onClick={cropToSelection}>Обрезать по выделению</button>
-      <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);}}>Снять выделение</button>
+      <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);setPolygonSelectionInverted(false);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
       <button className="tool-btn" disabled={!base} onClick={()=>void saveCurrentProject()}>Сохранить</button><button className="tool-btn" disabled={!base} onClick={()=>void saveProject()}>Сохранить как…</button>
