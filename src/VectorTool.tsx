@@ -392,7 +392,8 @@ export default function VectorTool() {
               }
             }
           } else return undefined;
-          return points.length>=3&&points.every(point=>Number.isFinite(point.x)&&Number.isFinite(point.y))?points:undefined;
+          const transformed=applySvgAncestorTransforms({x:0,y:0,w:1,h:1,kind:"freehand",points},primitive).points||points;
+          return transformed.length>=3&&transformed.length<=2048&&transformed.every(point=>Number.isFinite(point.x)&&Number.isFinite(point.y)&&Math.abs(point.x)<=10000&&Math.abs(point.y)<=10000)?transformed:undefined;
         };
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
