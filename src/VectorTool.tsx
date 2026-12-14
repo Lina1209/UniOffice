@@ -478,11 +478,31 @@ export default function VectorTool() {
     const bounds = targets.map(shape => {
       const points = shape.points || [];
       const isPath = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
+      if (isPath) {
+        const geometry = points.flatMap(point => [point, ...(point.handleIn ? [point.handleIn] : []), ...(point.handleOut ? [point.handleOut] : [])]);
+        return {
+          left: Math.min(...geometry.map(point => point.x)),
+          top: Math.min(...geometry.map(point => point.y)),
+          right: Math.max(...geometry.map(point => point.x)),
+          bottom: Math.max(...geometry.map(point => point.y))
+        };
+      }
+      const cx = shape.x + shape.w / 2;
+      const cy = shape.y + shape.h / 2;
+      const angle = (shape.rotation || 0) * Math.PI / 180;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const corners = [
+        {x:shape.x,y:shape.y},{x:shape.x+shape.w,y:shape.y},
+        {x:shape.x+shape.w,y:shape.y+shape.h},{x:shape.x,y:shape.y+shape.h}
+      ].map(point => ({
+        x:cx+(point.x-cx)*cos-(point.y-cy)*sin,
+        y:cy+(point.x-cx)*sin+(point.y-cy)*cos
+      }));
       return {
-        left: isPath ? Math.min(...points.map(point => point.x)) : shape.x,
-        top: isPath ? Math.min(...points.map(point => point.y)) : shape.y,
-        right: isPath ? Math.max(...points.map(point => point.x)) : shape.x + shape.w,
-        bottom: isPath ? Math.max(...points.map(point => point.y)) : shape.y + shape.h
+        left:Math.min(...corners.map(point=>point.x)),
+        top:Math.min(...corners.map(point=>point.y)),
+        right:Math.max(...corners.map(point=>point.x)),
+        bottom:Math.max(...corners.map(point=>point.y))
       };
     });
     return {
@@ -553,6 +573,7 @@ export default function VectorTool() {
         ...shape,
         x: objectCenter.x - shape.w / 2,
         y: objectCenter.y - shape.h / 2,
+        rotation: -(shape.rotation || 0),
         ...(axis === "horizontal" ? {flipX: !shape.flipX} : {flipY: !shape.flipY})
       };
     }));
