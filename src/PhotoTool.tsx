@@ -29,6 +29,7 @@ type Layer = {
   maskPolygon?: { x:number; y:number }[];
   visible: boolean;
   locked?: boolean;
+  groupId?: string;
 };
 
 function normalizeStrokes(input: any[], validLayerIds?: Set<string>): Stroke[] {
@@ -56,6 +57,7 @@ const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 export default function PhotoTool() {
   const [layers, setLayers] = useState<Layer[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [saturate, setSaturate] = useState(100);
@@ -70,7 +72,7 @@ export default function PhotoTool() {
   const [redoStrokes, setRedoStrokes] = useState<Stroke[]>([]);
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
-  const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
+  const moveStart = useRef<{ x: number; y: number; members: { layerId: string; x: number; y: number }[] } | null>(null);
   const resizeStart = useRef<{ x: number; y: number; width: number; height: number; fontSize: number; directionX?: number; directionY?: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [polygonSelection, setPolygonSelection] = useState<{x:number;y:number}[]>([]);
@@ -95,6 +97,7 @@ export default function PhotoTool() {
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
           setSelectedId(saved.layers[0].id);
+          setSelectedLayerIds([saved.layers[0].id]);
           setStrokes(safeStrokes);
           setRedoStrokes(Array.isArray(saved.redoStrokes) ? normalizeStrokes(saved.redoStrokes, validIds) : []);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
@@ -154,6 +157,7 @@ export default function PhotoTool() {
           setLayers(current => [...current, layer]);
         }
         setSelectedId(layer.id);
+        setSelectedLayerIds([layer.id]);
       };
       image.src = src;
     };
@@ -297,6 +301,19 @@ export default function PhotoTool() {
     return () => window.removeEventListener("keydown", handleLayerKeys);
   }, [selected, base?.id]);
 
+  function groupSelectedLayers() {
+    const ids = selectedLayerIds.filter(id => id !== base?.id);
+    if (ids.length < 2 || ids.some(id => layers.find(layer => layer.id === id)?.locked)) return;
+    const groupId = makeId();
+    setLayers(current => current.map(layer => ids.includes(layer.id) ? { ...layer, groupId } : layer));
+  }
+
+  function ungroupSelectedLayers() {
+    const groupIds = new Set(layers.filter(layer => selectedLayerIds.includes(layer.id)).map(layer => layer.groupId).filter(Boolean));
+    if (!groupIds.size) return;
+    setLayers(current => current.map(layer => layer.groupId && groupIds.has(layer.groupId) ? { ...layer, groupId: undefined } : layer));
+  }
+
   function moveLayer(direction: -1 | 1) {
     setLayers(current => {
       const index = current.findIndex(layer => layer.id === selectedId);
@@ -347,7 +364,8 @@ export default function PhotoTool() {
     }
     if (tool === "move") {
       if (!selected || selected.id === base.id || selected.locked) return;
-      moveStart.current = { x: point.x, y: point.y, layerX: selected.x, layerY: selected.y, layerId: selected.id };
+      const members = layers.filter(layer => (selected.groupId ? layer.groupId === selected.groupId : layer.id === selected.id) && layer.id !== base.id && !layer.locked).map(layer => ({ layerId: layer.id, x: layer.x, y: layer.y }));
+      moveStart.current = { x: point.x, y: point.y, members };
       activeStroke.current = "move";
       return;
     }
@@ -369,7 +387,7 @@ export default function PhotoTool() {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
     if (id === "move" && moveStart.current) {
       const start = moveStart.current;
-      setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, x: Math.max(0, Math.round(start.layerX + point.x - start.x)), y: Math.max(0, Math.round(start.layerY + point.y - start.y)) } : layer));
+      setLayers(current => current.map(layer => { const origin = start.members.find(member => member.layerId === layer.id); return origin ? { ...layer, x: Math.max(0, Math.round(origin.x + point.x - start.x)), y: Math.max(0, Math.round(origin.y + point.y - start.y)) } : layer; }));
       return;
     }
     if (id === "resize" && resizeStart.current) {
@@ -531,15 +549,18 @@ export default function PhotoTool() {
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
+          <p className="tool-hint">Выберите несколько слоёв с Shift или Ctrl/⌘, затем сгруппируйте. Перемещение одного участника перемещает всю группу.</p>
           <div className="photo-layer-list">
-            {[...layers].reverse().map(layer => <div className={`photo-layer-row ${selectedId === layer.id ? "active" : ""}`} key={layer.id}>
-              <button className="photo-layer-name" onClick={() => setSelectedId(layer.id)} title={layer.name}>{layer.type === "text" ? "T" : "▧"} {layer.name}</button>
+            {[...layers].reverse().map(layer => <div className={`photo-layer-row ${selectedLayerIds.includes(layer.id) ? "active" : ""}`} key={layer.id}>
+              <button className="photo-layer-name" onClick={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) { setSelectedLayerIds(current => current.includes(layer.id) ? current.filter(id => id !== layer.id) : [...current, layer.id]); setSelectedId(layer.id); } else { setSelectedId(layer.id); setSelectedLayerIds([layer.id]); } }} title={layer.name}>{layer.type === "text" ? "T" : "▧"} {layer.groupId ? "▣ " : ""}{layer.name}</button>
               <button className="photo-layer-icon" title={layer.locked ? "Разблокировать слой" : "Заблокировать слой"} onClick={() => setLayers(current => current.map(item => item.id === layer.id ? { ...item, locked: !item.locked } : item))}>{layer.locked ? "🔒" : "🔓"}</button>
               <button className="photo-layer-icon" title={layer.visible ? "Скрыть" : "Показать"} onClick={() => setLayers(current => current.map(item => item.id === layer.id ? { ...item, visible: !item.visible } : item))}>{layer.visible ? "◉" : "○"}</button>
               <button className="photo-layer-icon" title="Удалить слой" disabled={layer.id === base.id || layer.locked} onClick={() => { setLayers(current => current.filter(item => item.id !== layer.id)); if (selectedId === layer.id) setSelectedId(base.id); }}>×</button>
             </div>)}
           </div>
           <div className="toolbar-line">
+            <button className="tool-btn" onClick={groupSelectedLayers} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>Сгруппировать</button>
+            <button className="tool-btn" onClick={ungroupSelectedLayers} disabled={!layers.some(layer => selectedLayerIds.includes(layer.id) && layer.groupId)}>Разгруппировать</button>
             <button className="tool-btn" onClick={duplicateSelected} disabled={!selected || selected.id === base.id}>Дублировать</button>
             <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id || selected.locked}>Ниже</button>
             <button className="tool-btn" onClick={() => moveLayer(1)} disabled={!selected || selected.id === base.id || selected.locked}>Выше</button>
