@@ -121,9 +121,9 @@ export default function LayoutTool(){
     const x=block.x+(block.align==="center"?block.width/2:block.align==="right"?block.width-6:6);
     const maxChars=Math.max(1,Math.floor((block.width-12)/(block.fontSize*.56)));
     const lines:string[]=[];
-    for(const paragraph of block.text.split(/\\r?\\n/)){
+    for(const paragraph of block.text.split(/\r?\n/)){
      let line="";
-     for(const word of paragraph.split(/\\s+/)){
+     for(const word of paragraph.split(/\s+/)){
       const candidate=line?line+" "+word:word;
       if(line&&candidate.length>maxChars){lines.push(line);line=word;}else line=candidate;
      }
