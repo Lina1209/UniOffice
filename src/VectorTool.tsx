@@ -827,10 +827,12 @@ export default function VectorTool() {
               setSelectedIds(activeIds);
             }
             const p = pointFromEvent(event as unknown as React.PointerEvent<SVGSVGElement>);
-            const groupIds = shape.groupId
-              ? shapes.filter(item => item.groupId === shape.groupId).map(item => item.id)
-              : activeIds;
-            const movingIds = Array.from(new Set([...groupIds, ...activeIds])).filter(id => shapes.some(item => item.id === id));
+            const selectedGroupIds = new Set(shapes
+              .filter(item => activeIds.includes(item.id) && item.groupId)
+              .map(item => item.groupId));
+            const movingIds = shapes
+              .filter(item => activeIds.includes(item.id) || (item.groupId && selectedGroupIds.has(item.groupId)))
+              .map(item => item.id);
             drag.current = { id: shape.id, dx: p.x - shape.x, dy: p.y - shape.y, ids: movingIds };
           }} style={{ cursor: "move" }}>
             {shape.kind === "rect" ? <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} {...common} />
