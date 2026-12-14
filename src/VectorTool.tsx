@@ -435,14 +435,34 @@ export default function VectorTool() {
     setShapes(items => items.map(shape => shape.id === selected ? { ...shape, ...patch } : shape));
   }
   function duplicateSelected() {
-    if (selected === null) return;
-    const source = shapes.find(shape => shape.id === selected);
-    if (!source) return;
-    const id = Date.now();
-    const copy: Shape = { ...source, id, x: source.x + 24, y: source.y + 24,
-      points: source.points?.map(point => ({ x: point.x + 24, y: point.y + 24 })) };
-    setShapes(items => [...items, copy]);
-    setSelected(id);
+    const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
+    const sources = shapes.filter(shape => ids.includes(shape.id));
+    if (!sources.length) return;
+    const idMap = new Map<number, number>();
+    sources.forEach((shape, index) => idMap.set(shape.id, Date.now() + index));
+    const groupMap = new Map<number, number>();
+    sources.forEach(shape => {
+      if (shape.groupId && !groupMap.has(shape.groupId)) groupMap.set(shape.groupId, Date.now() + groupMap.size + 100);
+    });
+    const copies = sources.map(source => ({
+      ...source,
+      id: idMap.get(source.id)!,
+      groupId: source.groupId ? groupMap.get(source.groupId) : undefined,
+      x: source.x + 24,
+      y: source.y + 24,
+      points: source.points?.map(point => ({
+        ...point,
+        x: point.x + 24,
+        y: point.y + 24,
+        handleIn: point.handleIn ? {x:point.handleIn.x+24,y:point.handleIn.y+24} : undefined,
+        handleOut: point.handleOut ? {x:point.handleOut.x+24,y:point.handleOut.y+24} : undefined
+      }))
+    }));
+    setShapes(items => [...items, ...copies]);
+    const copyIds = copies.map(shape => shape.id);
+    setSelected(copyIds[0]);
+    setSelectedIds(copyIds);
+    setSelectedNode(null);
   }
   function moveLayer(direction: -1 | 1) {
     if (selected === null) return;
@@ -622,7 +642,7 @@ export default function VectorTool() {
     </div>
     <p className="tool-hint">Перетаскивайте фигуры. Для кривой Безье выберите её и перемещайте четыре узла: две опорные точки и две управляющие ручки. Свободное перо рисует линию движением пальца или мыши.</p>
     {selected !== null && <div className="toolbar-line">
-      <button className="tool-btn danger" onClick={() => { setShapes(items => items.filter(shape => shape.id !== selected)); setSelected(null); }}>Удалить выбранный объект</button>
+      <button className="tool-btn danger" onClick={() => { const ids = selectedIds.length > 1 ? selectedIds : [selected]; setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedIds.length || 1})</button>
       <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
       <button className="tool-btn" onClick={duplicateSelected}>Дублировать</button>
       <button className="tool-btn" onClick={() => alignSelected("left")}>По левому краю</button>
