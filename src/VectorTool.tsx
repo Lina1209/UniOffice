@@ -11,7 +11,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand" | "image";
   x: number; y: number; w: number; h: number;
-  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic";
+  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; skewX?: number; skewY?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic";
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -849,7 +849,7 @@ export default function VectorTool() {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
           const common = { fill: (!isPath || ((shape.kind === "freehand" || shape.kind === "curve") && shape.closed)) && shape.fillEnabled !== false ? (shape.gradientStart && shape.gradientEnd ? `url(#vector-gradient-${shape.id})` : (shape.fillColor || shape.color)) : "none",
             stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, strokeDasharray: shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined, opacity: shape.opacity ?? .95, strokeLinecap: shape.lineCap || "round", strokeLinejoin: shape.lineJoin || "round" };
-          return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
+          return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) skewX(${shape.skewX||0}) skewY(${shape.skewY||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation();
             let activeIds: number[];
