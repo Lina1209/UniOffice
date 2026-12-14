@@ -558,21 +558,12 @@ export default function VectorTool() {
     }));
   }
   function scaleSelection(percent: number) {
-    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    const ids = selectedTransformIds();
     const targets = shapes.filter(shape => ids.has(shape.id));
     if (!targets.length) return;
-    const bounds = targets.map(shape => {
-      const points = shape.points || [];
-      const isPath = (shape.kind === "curve" || shape.kind === "freehand") && points.length > 0;
-      return {
-        left: isPath ? Math.min(...points.map(point => point.x)) : shape.x,
-        top: isPath ? Math.min(...points.map(point => point.y)) : shape.y,
-        right: isPath ? Math.max(...points.map(point => point.x)) : shape.x + shape.w,
-        bottom: isPath ? Math.max(...points.map(point => point.y)) : shape.y + shape.h
-      };
-    });
-    const centerX = (Math.min(...bounds.map(box => box.left)) + Math.max(...bounds.map(box => box.right))) / 2;
-    const centerY = (Math.min(...bounds.map(box => box.top)) + Math.max(...bounds.map(box => box.bottom))) / 2;
+    const bounds = selectionBounds(targets);
+    const centerX = (bounds.left + bounds.right) / 2;
+    const centerY = (bounds.top + bounds.bottom) / 2;
     const factor = Math.max(0.1, Math.min(4, percent / 100));
     const scalePoint = (point: {x:number;y:number}) => ({
       x: centerX + (point.x - centerX) * factor,
