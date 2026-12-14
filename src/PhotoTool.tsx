@@ -70,7 +70,7 @@ export default function PhotoTool() {
   const activeStroke = useRef<string | null>(null);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
   const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
-  const resizeStart = useRef<{ x: number; y: number; width: number; height: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
+  const resizeStart = useRef<{ x: number; y: number; width: number; height: number; fontSize: number; directionX?: number; directionY?: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [polygonSelection, setPolygonSelection] = useState<{x:number;y:number}[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -288,7 +288,8 @@ export default function PhotoTool() {
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = canvasPoint(event);
-    resizeStart.current = { x: point.x, y: point.y, width: selected.width, height: selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width), fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
+    const corner = event.currentTarget.className;
+    resizeStart.current = { x: point.x, y: point.y, width: selected.width, height: selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width), fontSize: selected.fontSize || 42, directionX: corner.includes("nw") || corner.includes("sw") ? -1 : 1, directionY: corner.includes("nw") || corner.includes("ne") ? -1 : 1, layerId: selected.id, type: selected.type };
     activeStroke.current = "resize";
   }
   function startDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -344,8 +345,8 @@ export default function PhotoTool() {
       const deltaY = point.y - start.y;
       // Use the stronger proportional axis so diagonal gestures resize naturally
       // while preserving the original image aspect ratio.
-      const scaleX = (start.width + deltaX) / Math.max(1, start.width);
-      const scaleY = (start.height + deltaY) / Math.max(1, start.height);
+      const scaleX = (start.width + deltaX * (start.directionX || 1)) / Math.max(1, start.width);
+      const scaleY = (start.height + deltaY * (start.directionY || 1)) / Math.max(1, start.height);
       const scale = Math.max(0.05, Math.min(20, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY));
       if (start.type === "image") setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, width: Math.max(20, Math.round(start.width * scale)) } : layer));
       else setLayers(current => current.map(layer => layer.id === start.layerId ? { ...layer, fontSize: Math.max(12, Math.min(240, Math.round(start.fontSize * scale))) } : layer));
