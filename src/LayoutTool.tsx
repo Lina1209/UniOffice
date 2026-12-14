@@ -52,21 +52,25 @@ export default function LayoutTool(){
     const xml=new DOMParser().parseFromString(String(reader.result||""),"image/svg+xml");
     const root=xml.documentElement;
     if(xml.querySelector("parsererror")||root.localName!=="svg")throw new Error("Некорректный SVG.");
-    const vb=(root.getAttribute("viewBox")||"0 0 "+(parseFloat(root.getAttribute("width")||"595"))+" "+(parseFloat(root.getAttribute("height")||"842"))).trim().split(/[ ,]+/).map(Number);
-    const sourceWidth=Math.max(1,vb[2]||595),sourceHeight=Math.max(1,vb[3]||842),scale=Math.min(1,595/sourceWidth,842/sourceHeight);
-    const imported:Block[]=[];
+    const raw=(root.getAttribute("viewBox")||"").trim().split(/[ ,]+/).map(Number);
+    const w=parseFloat(root.getAttribute("width")||"595"),h=parseFloat(root.getAttribute("height")||"842");
+    const vb=raw.length===4&&raw.every(Number.isFinite)&&raw[2]>0&&raw[3]>0?raw:[0,0,Math.max(1,w),Math.max(1,h)];
+    const dimensions=pageDimensions(),scale=Math.min(dimensions.width/vb[2],dimensions.height/vb[3]);
+    const ox=(dimensions.width-vb[2]*scale)/2,oy=(dimensions.height-vb[3]*scale)/2;
+    const baseId=blocks.reduce((max,block)=>Math.max(max,block.id),0),imported:Block[]=[];
     Array.from(root.querySelectorAll("image,text")).slice(0,300).forEach((node,index)=>{
      const num=(name:string,fallback:number)=>{const value=parseFloat(node.getAttribute(name)||"");return Number.isFinite(value)?value:fallback};
-     const id=Date.now()+index;
+     const id=baseId+index+1;
      if(node.localName==="image"){
       const src=node.getAttribute("href")||node.getAttributeNS("http://www.w3.org/1999/xlink","href")||"";
       if(!/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(src))return;
-      const x=(num("x",0)-vb[0])*scale,y=(num("y",0)-vb[1])*scale;
-      imported.push({id,type:"image",text:"Импортированное изображение",src,imageFit:"contain",x,y,width:Math.max(20,num("width",120)*scale),height:Math.max(20,num("height",100)*scale),page,fontSize:16,color:"#263044",align:"left"});
+      imported.push({id,type:"image",text:"Импортированное изображение",src,imageFit:"contain",x:ox+(num("x",0)-vb[0])*scale,y:oy+(num("y",0)-vb[1])*scale,width:Math.max(20,num("width",120)*scale),height:Math.max(20,num("height",100)*scale),page,fontSize:16,color:"#263044",align:"left"});
      }else{
-      const size=Math.max(8,Math.min(96,num("font-size",24)*scale)),x=(num("x",0)-vb[0])*scale,y=(num("y",24)-vb[1])*scale-size;
-      const textContent=(node.textContent||"").trim();if(!textContent)return;
-      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(540,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color:node.getAttribute("fill")||"#263044",align:"left"});
+      const size=Math.max(8,Math.min(96,num("font-size",24)*scale)),x=ox+(num("x",0)-vb[0])*scale,y=oy+(num("y",24)-vb[1])*scale-size,textContent=(node.textContent||"").trim();
+      if(!textContent)return;
+      const rawFill=node.getAttribute("fill")||"#263044";
+      const color=/^#[0-9a-f]{3,8}$/i.test(rawFill)||/^rgba?\([\d\s.,%]+\)$/i.test(rawFill)||/^(black|white|red|blue|green|gray|grey|transparent)$/i.test(rawFill)?rawFill:"#263044";
+      imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*2),page,fontSize:size,color,align:"left"});
      }
     });
     if(!imported.length)throw new Error("В SVG нет встроенных изображений или текстовых объектов для переноса.");
