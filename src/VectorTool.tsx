@@ -698,7 +698,7 @@ export default function VectorTool() {
     <p className="tool-hint">Перетаскивайте фигуры. Для кривой Безье выберите её и перемещайте четыре узла: две опорные точки и две управляющие ручки. Свободное перо рисует линию движением пальца или мыши.</p>
     {selectedIds.length > 1 && <div className="toolbar-line">
       <strong className="tool-hint">Общие параметры выделения: {selectedIds.length} объектов</strong>
-      <label className="tool-hint">Непрозрачность всех (%) <input className="tool-input" type="number" min="0" max="100" value={95} onChange={e=>updateSelection({opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100})}/></label>
+      <label className="tool-hint">Непрозрачность всех (%) <input className="tool-input" type="number" min="0" max="100" defaultValue={95} onChange={e=>updateSelection({opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100})}/></label>
       <label className="tool-hint">Толщина обводки всех <input className="tool-input" type="number" min="1" max="100" defaultValue={3} onChange={e=>updateSelection({strokeWidth:Math.max(1,Math.min(100,Number(e.target.value)))})}/></label>
       <button className="tool-btn" onClick={()=>updateSelection({flipX:undefined})}>Сбросить отражение X</button>
       <button className="tool-btn" onClick={()=>updateSelection({flipY:undefined})}>Сбросить отражение Y</button>
