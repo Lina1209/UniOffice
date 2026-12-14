@@ -11,7 +11,7 @@ type Shape = {
   id: number;
   kind: "rect" | "ellipse" | "line" | "text" | "curve" | "freehand" | "image";
   x: number; y: number; w: number; h: number;
-  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; skewX?: number; skewY?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; gradientStops?: { offset: number; color: string; opacity?: number }[]; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic"; textAnchor?: "start" | "middle" | "end";
+  color: string; src?: string; fillColor?: string; strokeColor?: string; fillEnabled?: boolean; strokeEnabled?: boolean; text?: string; points?: Point[]; opacity?: number; strokeWidth?: number; strokeDash?: "solid" | "dashed" | "dotted"; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel"; rotation?: number; skewX?: number; skewY?: number; flipX?: boolean; flipY?: boolean; gradientStart?: string; gradientEnd?: string; gradientType?: "linear" | "radial"; gradientAngle?: number; gradientCenterX?: number; gradientCenterY?: number; gradientRadius?: number; gradientStops?: { offset: number; color: string; opacity?: number }[]; closed?: boolean; curveNodes?: boolean; groupId?: number; fontFamily?: string; fontSize?: number; fontWeight?: "normal" | "bold"; fontStyle?: "normal" | "italic"; textAnchor?: "start" | "middle" | "end"; clipPolygon?: Point[];
 };
 const WIDTH = 900;
 const HEIGHT = 600;
@@ -267,6 +267,46 @@ export default function VectorTool() {
           return resolved;
         };
         gradientNodes.forEach((_node, id) => { resolveGradient(id); });
+        const clipDefinitions = new Map<string, Element>();
+        Array.from(xml.querySelectorAll("clipPath")).forEach(clip => {
+          const id = clip.getAttribute("id");
+          if (id) clipDefinitions.set(id, clip);
+        });
+        const parseClipPolygon = (node: Element): Point[] | undefined => {
+          const reference = node.getAttribute("clip-path") || node.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim() || "";
+          const match = reference.match(/^url\\(#([^)]+)\\)$/);
+          if (!match) return undefined;
+          const clip = clipDefinitions.get(match[1]);
+          if (!clip || clip.children.length !== 1) return undefined;
+          const primitive = clip.children[0];
+          const bbox = (() => {
+            const attr = (key: string, fallback = 0) => { const value = Number(node.getAttribute(key)); return Number.isFinite(value) ? value : fallback; };
+            if (node.localName === "circle") { const r=attr("r",1),cx=attr("cx"),cy=attr("cy"); return {x:cx-r,y:cy-r,w:r*2,h:r*2}; }
+            if (node.localName === "ellipse") { const rx=attr("rx",1),ry=attr("ry",1),cx=attr("cx"),cy=attr("cy"); return {x:cx-rx,y:cy-ry,w:rx*2,h:ry*2}; }
+            return {x:attr("x"),y:attr("y"),w:Math.max(1,attr("width",node.localName==="line"?attr("x2")-attr("x1"):1)),h:Math.max(1,attr("height",node.localName==="line"?attr("y2")-attr("y1"):1))};
+          })();
+          const points: Point[] = [];
+          const addPoint = (x:number,y:number) => {
+            const objectBox = clip.getAttribute("clipPathUnits") === "objectBoundingBox";
+            points.push({x:objectBox?x:(x-bbox.x)/bbox.w,y:objectBox?y:(y-bbox.y)/bbox.h});
+          };
+          if (primitive.localName === "rect") {
+            const x=Number(primitive.getAttribute("x")||0),y=Number(primitive.getAttribute("y")||0),w=Number(primitive.getAttribute("width")||0),h=Number(primitive.getAttribute("height")||0);
+            if (![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)return undefined;
+            addPoint(x,y);addPoint(x+w,y);addPoint(x+w,y+h);addPoint(x,y+h);
+          } else if (primitive.localName === "polygon") {
+            const values=(primitive.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+            if(values.length<6||values.length%2||!values.every(Number.isFinite))return undefined;
+            for(let i=0;i<values.length;i+=2)addPoint(values[i],values[i+1]);
+          } else if (primitive.localName === "circle" || primitive.localName === "ellipse") {
+            const cx=Number(primitive.getAttribute("cx")||0),cy=Number(primitive.getAttribute("cy")||0);
+            const rx=primitive.localName==="circle"?Number(primitive.getAttribute("r")||0):Number(primitive.getAttribute("rx")||0);
+            const ry=primitive.localName==="circle"?rx:Number(primitive.getAttribute("ry")||0);
+            if(![cx,cy,rx,ry].every(Number.isFinite)||rx<=0||ry<=0)return undefined;
+            for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
+          } else return undefined;
+          return points.length>=3&&points.every(point=>Number.isFinite(point.x)&&Number.isFinite(point.y))?points:undefined;
+        };
         const imported: Shape[] = nodes.slice(0, 2000).map((node, index) => {
           const n = (key: string, fallback = 0) => {
             const value = Number(node.getAttribute(key));
@@ -280,7 +320,7 @@ export default function VectorTool() {
           const gradient = gradientMatch ? gradientDefinitions.get(gradientMatch[1]) : undefined;
           const safeColor=(value:string,fallback:string)=>/^#[0-9a-f]{3,8}$/i.test(value)||/^(black|white|red|blue|green|gray|grey)$/i.test(value)?value:fallback;
           const numericStyle=(name:string,fallback:number)=>{const value=Number(styleValue(name));return styleValue(name)!==""&&Number.isFinite(value)?value:fallback;};
-          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"],...(gradient?{gradientStart:gradient.start,gradientEnd:gradient.end,gradientStops:gradient.stops,gradientType:gradient.type,gradientAngle:gradient.angle,gradientCenterX:gradient.cx,gradientCenterY:gradient.cy,gradientRadius:gradient.radius}:{})};
+          const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"],...(gradient?{gradientStart:gradient.start,gradientEnd:gradient.end,gradientStops:gradient.stops,gradientType:gradient.type,gradientAngle:gradient.angle,gradientCenterX:gradient.cx,gradientCenterY:gradient.cy,gradientRadius:gradient.radius}:{}),...(parseClipPolygon(node)?{clipPolygon:parseClipPolygon(node)}:{})};
           const id = baseId + index + 1;
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
@@ -937,13 +977,13 @@ export default function VectorTool() {
     <div className="vector-stage">
       <svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Векторный холст"
         onPointerDown={startFreehand} onPointerMove={moveCanvas} onPointerUp={stopCanvas} onPointerCancel={stopCanvas}>
-        <defs>{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => { const angle=(shape.gradientAngle??45)*Math.PI/180; const dx=Math.cos(angle)*50, dy=Math.sin(angle)*50; return shape.gradientType === "radial" ? <radialGradient key={shape.id} id={`vector-gradient-${shape.id}`} cx={`${shape.gradientCenterX??50}%`} cy={`${shape.gradientCenterY??50}%`} r={`${shape.gradientRadius??70}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</radialGradient> : <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1={`${50-dx}%`} y1={`${50-dy}%`} x2={`${50+dx}%`} y2={`${50+dy}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</linearGradient>; })}</defs>
+        <defs>{shapes.filter(shape => shape.clipPolygon && shape.clipPolygon.length >= 3).map(shape => <clipPath key={`clip-${shape.id}`} id={`vector-clip-${shape.id}`} clipPathUnits="objectBoundingBox"><polygon points={shape.clipPolygon!.map(point=>`${point.x},${point.y}`).join(" ")} /></clipPath>)}{shapes.filter(shape => shape.gradientStart && shape.gradientEnd).map(shape => { const angle=(shape.gradientAngle??45)*Math.PI/180; const dx=Math.cos(angle)*50, dy=Math.sin(angle)*50; return shape.gradientType === "radial" ? <radialGradient key={shape.id} id={`vector-gradient-${shape.id}`} cx={`${shape.gradientCenterX??50}%`} cy={`${shape.gradientCenterY??50}%`} r={`${shape.gradientRadius??70}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</radialGradient> : <linearGradient key={shape.id} id={`vector-gradient-${shape.id}`} x1={`${50-dx}%`} y1={`${50-dy}%`} x2={`${50+dx}%`} y2={`${50+dy}%`}>{(shape.gradientStops?.length?shape.gradientStops:[{offset:0,color:shape.gradientStart||"#5266dc"},{offset:100,color:shape.gradientEnd||"#ffffff"}]).map((stop,index)=><stop key={index} offset={`${stop.offset}%`} stopColor={stop.color} stopOpacity={stop.opacity??1}/>)}</linearGradient>; })}</defs>
         <rect width={WIDTH} height={HEIGHT} fill="#fff" />
         {shapes.map(shape => {
           const isPath = shape.kind === "line" || shape.kind === "curve" || shape.kind === "freehand";
           const common = { fill: (!isPath || ((shape.kind === "freehand" || shape.kind === "curve") && shape.closed)) && shape.fillEnabled !== false ? (shape.gradientStart && shape.gradientEnd ? `url(#vector-gradient-${shape.id})` : (shape.fillColor || shape.color)) : "none",
             stroke: shape.strokeEnabled === false ? "none" : (shape.strokeColor || shape.color), strokeWidth: shape.strokeWidth ?? 3, strokeDasharray: shape.strokeDash === "dashed" ? "12 8" : shape.strokeDash === "dotted" ? "2 7" : undefined, opacity: shape.opacity ?? .95, strokeLinecap: shape.lineCap || "round", strokeLinejoin: shape.lineJoin || "round" };
-          return <g key={shape.id} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) skewX(${shape.skewX||0}) skewY(${shape.skewY||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
+          return <g key={shape.id} clipPath={shape.clipPolygon?.length ? `url(#vector-clip-${shape.id})` : undefined} transform={`translate(${shape.x+shape.w/2} ${shape.y+shape.h/2}) rotate(${shape.rotation||0}) skewX(${shape.skewX||0}) skewY(${shape.skewY||0}) scale(${shape.flipX?-1:1} ${shape.flipY?-1:1}) translate(${-shape.x-shape.w/2} ${-shape.y-shape.h/2})`} onPointerDown={event => {
             if ((event.target as Element).classList.contains("vector-node")) return;
             event.stopPropagation();
             let activeIds: number[];
