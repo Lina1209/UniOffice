@@ -61,7 +61,7 @@ export default function PhotoTool() {
   const layerRedo = useRef<PhotoHistorySnapshot[]>([]);
   const previousDocument = useRef<PhotoHistorySnapshot | null>(null);
   const skipLayerHistory = useRef(false);
-  const [, refreshLayerHistory] = useState(0);
+  const [historyVersion, refreshLayerHistory] = useState(0);
   const [selectedId, setSelectedId] = useState("");
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
   const [brightness, setBrightness] = useState(100);
@@ -87,6 +87,28 @@ export default function PhotoTool() {
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
 
   const currentHistorySnapshot = (): PhotoHistorySnapshot => ({ layers, strokes, brightness, contrast, saturate, gray, rotate });
+
+  function restoreHistorySnapshots(raw: unknown): PhotoHistorySnapshot[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(-10).flatMap((item: any) => {
+      if (!item || !Array.isArray(item.layers) || !Array.isArray(item.strokes) ||
+        !item.layers.every((layer: any) => layer && typeof layer.id === "string" &&
+          (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
+          Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
+          (layer.type !== "image" || typeof layer.src === "string")) ||
+        !item.layers.some((layer: any) => layer.type === "image")) return [];
+      const ids = new Set<string>(item.layers.map((layer: any) => layer.id));
+      return [{
+        layers: item.layers as Layer[],
+        strokes: normalizeStrokes(item.strokes, ids),
+        brightness: Number.isFinite(item.brightness) ? item.brightness : 100,
+        contrast: Number.isFinite(item.contrast) ? item.contrast : 100,
+        saturate: Number.isFinite(item.saturate) ? item.saturate : 100,
+        gray: Number.isFinite(item.gray) ? item.gray : 0,
+        rotate: Number.isFinite(item.rotate) ? item.rotate : 0
+      }];
+    });
+  }
 
   function pushDocumentHistory() {
     layerUndo.current = [...layerUndo.current.slice(-49), currentHistorySnapshot()];
@@ -161,6 +183,9 @@ export default function PhotoTool() {
           setSelectedLayerIds([saved.layers[0].id]);
           setStrokes(safeStrokes);
           setRedoStrokes(Array.isArray(saved.redoStrokes) ? normalizeStrokes(saved.redoStrokes, validIds) : []);
+          layerUndo.current = restoreHistorySnapshots(saved.history?.undo);
+          layerRedo.current = restoreHistorySnapshots(saved.history?.redo);
+          refreshLayerHistory(value => value + 1);
           setSelection(saved.selection && ["x", "y", "width", "height"].every(k => Number.isFinite(saved.selection[k])) ? saved.selection : null);
           const a = saved.adjustments || {};
           setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
@@ -182,12 +207,13 @@ export default function PhotoTool() {
     const timer = window.setTimeout(() => {
       saveLocalProject("uniphoto:current", {
         format: "uniphoto-project-v1", savedAt: new Date().toISOString(), layers, strokes, redoStrokes,
+        history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
         adjustments: { brightness, contrast, saturate, gray, rotate }, selection
       }).then(() => setSaveStatus("Автосохранено"))
         .catch(() => setSaveStatus("Не удалось автосохранить проект"));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [storageReady, layers, strokes, redoStrokes, brightness, contrast, saturate, gray, rotate, selection]);
+  }, [storageReady, layers, strokes, redoStrokes, brightness, contrast, saturate, gray, rotate, selection, historyVersion]);
 
 
   function readImage(file: File, isBase: boolean) {
@@ -535,12 +561,13 @@ export default function PhotoTool() {
   }
   function stopDrawing() { if (activeStroke.current === "lasso" && polygonSelection.length < 3) setPolygonSelection([]); activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
-  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, adjustments:{brightness,contrast,saturate,gray,rotate}, selection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
+  async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) }, adjustments:{brightness,contrast,saturate,gray,rotate}, selection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProject() {
     const project = {
       format: "uniphoto-project-v1",
       savedAt: new Date().toISOString(),
       layers, strokes, redoStrokes,
+      history: { undo: layerUndo.current.slice(-10), redo: layerRedo.current.slice(-10) },
       adjustments: { brightness, contrast, saturate, gray, rotate },
       selection
     };
@@ -587,6 +614,9 @@ export default function PhotoTool() {
         setSelectedId(nextLayers.find(layer => layer.type === "image")?.id || nextLayers[0].id);
         setStrokes(safeStrokes as Stroke[]);
         setRedoStrokes(Array.isArray(project.redoStrokes) ? normalizeStrokes(project.redoStrokes, ids) : []);
+        layerUndo.current = restoreHistorySnapshots(project.history?.undo);
+        layerRedo.current = restoreHistorySnapshots(project.history?.redo);
+        refreshLayerHistory(value => value + 1);
         setSelection(project.selection && ["x", "y", "width", "height"].every(key => Number.isFinite(project.selection[key])) ? project.selection : null);
         const a = project.adjustments || {};
         setBrightness(Number.isFinite(a.brightness) ? a.brightness : 100);
