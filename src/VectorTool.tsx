@@ -276,11 +276,30 @@ export default function VectorTool() {
           let clipNode: Element | null = node; let reference = ""; while (clipNode && !reference) { const inline = clipNode.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim(); reference = inline || clipNode.getAttribute("clip-path") || ""; clipNode = clipNode.parentElement; }
           const match = reference.match(/^url\\(#([^)]+)\\)$/);
           if (!match) return undefined;
-          const clip = clipDefinitions.get(match[1]);
-          if (!clip) return undefined;
-          // Accept nested SVG group wrappers when they contain exactly one
-          // drawable clipping primitive. Multiple independent silhouettes need
-          // a multi-path mask model and are deliberately not flattened here.
+          const clipSource = clipDefinitions.get(match[1]);
+          if (!clipSource) return undefined;
+          // Work on a detached copy so resolving <use> never mutates the source SVG.
+          const clip = clipSource.cloneNode(true) as Element;
+          const useNodes = Array.from(clip.querySelectorAll("use"));
+          if (useNodes.length > 16) return undefined;
+          for (const use of useNodes) {
+            const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
+            const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+            if (!ref) return undefined;
+            const target = xml.querySelector(`[id="${ref[1].replace(/["\\\\]/g, "")}"]`);
+            if (!target || target.localName === "use" || target.localName === "clipPath" || target.closest("clipPath")) return undefined;
+            const clone = target.cloneNode(true) as Element;
+            if (!["rect", "polygon", "circle", "ellipse", "path", "g"].includes(clone.localName)) return undefined;
+            const wrapper = xml.createElementNS("http://www.w3.org/2000/svg", "g");
+            const x = Number(use.getAttribute("x") || 0), y = Number(use.getAttribute("y") || 0);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+            const transforms = [use.getAttribute("transform") || "", (x || y) ? `translate(${x} ${y})` : ""].filter(Boolean);
+            if (transforms.length) wrapper.setAttribute("transform", transforms.join(" "));
+            wrapper.appendChild(clone);
+            use.parentNode?.replaceChild(wrapper, use);
+          }
+          // Accept nested group wrappers when exactly one drawable silhouette remains.
+          // Separate silhouettes require a compound-mask model and are not flattened.
           const supportedClipNodes = Array.from(clip.querySelectorAll("rect, polygon, circle, ellipse, path"));
           if (supportedClipNodes.length !== 1) return undefined;
           const primitive = supportedClipNodes[0];
