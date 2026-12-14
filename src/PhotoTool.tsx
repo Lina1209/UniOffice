@@ -225,37 +225,49 @@ export default function PhotoTool() {
 
 
   function readImage(file: File, isBase: boolean) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result || "");
+    const loadSource = (src: string) => {
       const image = new Image();
       image.onload = () => {
         const layer: Layer = {
-          id: makeId(),
-          name: file.name,
-          type: "image",
-          src,
+          id: makeId(), name: file.name, type: "image", src,
           x: isBase ? 0 : Math.round((base?.width || image.width) * 0.1),
           y: isBase ? 0 : Math.round((base?.width || image.width) * 0.1),
           width: isBase ? image.width : Math.round((base?.width || image.width) * 0.45),
-          height: image.height,
-          sourceWidth: image.width,
-          opacity: 1,
-          visible: true
+          height: image.height, sourceWidth: image.width, opacity: 1, visible: true
         };
         if (isBase || !base) {
-          layer.x = 0;
-          layer.y = 0;
-          layer.width = image.width;
+          layer.x = 0; layer.y = 0; layer.width = image.width;
           setLayers([layer]);
-        } else {
-          setLayers(current => [...current, layer]);
-        }
-        setSelectedId(layer.id);
-        setSelectedLayerIds([layer.id]);
+        } else setLayers(current => [...current, layer]);
+        setSelectedId(layer.id); setSelectedLayerIds([layer.id]);
       };
+      image.onerror = () => window.alert("Не удалось открыть изображение. Проверьте формат файла.");
       image.src = src;
     };
+    if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+      if (file.size > 20 * 1024 * 1024) { window.alert("SVG превышает 20 МБ."); return; }
+      file.text().then(source => {
+        const xml = new DOMParser().parseFromString(source, "image/svg+xml");
+        const root = xml.documentElement;
+        if (xml.querySelector("parsererror") || root.localName !== "svg") throw new Error("Некорректный SVG.");
+        root.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video,style").forEach(node => node.remove());
+        Array.from([root, ...Array.from(root.querySelectorAll("*"))]).forEach(node => {
+          Array.from(node.attributes).forEach(attribute => {
+            const name = attribute.name.toLowerCase(), value = attribute.value.trim();
+            if (name.startsWith("on")) { node.removeAttribute(attribute.name); return; }
+            if ((name === "href" || name === "xlink:href") && value && !value.startsWith("#") && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value)) node.removeAttribute(attribute.name);
+            if (/url\(\s*(?!#)/i.test(value) || /javascript\s*:/i.test(value)) node.removeAttribute(attribute.name);
+          });
+        });
+        const safeSvg = new XMLSerializer().serializeToString(root);
+        const encoded = btoa(unescape(encodeURIComponent(safeSvg)));
+        loadSource("data:image/svg+xml;base64," + encoded);
+      }).catch(error => window.alert(error instanceof Error ? error.message : "Не удалось обработать SVG."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => loadSource(String(reader.result || ""));
+    reader.onerror = () => window.alert("Не удалось прочитать изображение.");
     reader.readAsDataURL(file);
   }
 
