@@ -87,16 +87,16 @@ export default function LayoutTool(){
      // Strip executable/remote content before embedding the SVG into the project.
      const safeRoot=root.cloneNode(true) as Element;
      safeRoot.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video,style").forEach(element=>{
-      if(element.localName!=="style" || /@import|url\\(\\s*https?:/i.test(element.textContent||""))element.remove();
+      if(element.localName!=="style" || /@import|url\(\s*https?:/i.test(element.textContent||""))element.remove();
      });
      Array.from(safeRoot.querySelectorAll("*")).forEach(element=>{
       Array.from(element.attributes).forEach(attribute=>{
        const name=attribute.name.toLowerCase(),value=attribute.value.trim();
        if(name.startsWith("on")){element.removeAttribute(attribute.name);return;}
-       if((name==="href"||name==="xlink:href") && value && !value.startsWith("#") && !/^data:image\\/(png|jpeg|jpg|webp|gif|svg\\+xml);base64,/i.test(value)){
+       if((name==="href"||name==="xlink:href") && value && !value.startsWith("#") && !/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(value)){
         if(element.localName==="image")element.remove();else element.removeAttribute(attribute.name);
        }
-       if(name==="style" && /url\\(\\s*(?!#)/i.test(value))element.removeAttribute(attribute.name);
+       if(name==="style" && /url\(\s*(?!#)/i.test(value))element.removeAttribute(attribute.name);
       });
      });
      const serialized=new XMLSerializer().serializeToString(safeRoot);
