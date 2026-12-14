@@ -663,21 +663,17 @@ export default function VectorTool() {
     const ids = selectedTransformIds();
     if (!ids.size) return;
     setShapes(items => {
-      const next = [...items];
-      if (direction > 0) {
-        for (let i = next.length - 2; i >= 0; i--) {
-          if (ids.has(next[i].id) && !ids.has(next[i + 1].id)) {
-            [next[i], next[i + 1]] = [next[i + 1], next[i]];
-          }
-        }
-      } else {
-        for (let i = 1; i < next.length; i++) {
-          if (ids.has(next[i].id) && !ids.has(next[i - 1].id)) {
-            [next[i], next[i - 1]] = [next[i - 1], next[i]];
-          }
-        }
-      }
-      return next;
+      const selectedItems = items.filter(shape => ids.has(shape.id));
+      const otherItems = items.filter(shape => !ids.has(shape.id));
+      const firstSelectedIndex = items.findIndex(shape => ids.has(shape.id));
+      const precedingOthers = items.slice(0, firstSelectedIndex).filter(shape => !ids.has(shape.id)).length;
+      const insertionIndex = Math.max(0, Math.min(otherItems.length,
+        direction > 0 ? precedingOthers + 1 : precedingOthers - 1));
+      return [
+        ...otherItems.slice(0, insertionIndex),
+        ...selectedItems,
+        ...otherItems.slice(insertionIndex)
+      ];
     });
   }
   function moveSelectionToExtreme(direction: "front" | "back") {
