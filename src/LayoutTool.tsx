@@ -58,8 +58,9 @@ export default function LayoutTool(){
     const dimensions=pageDimensions(),scale=Math.min(dimensions.width/vb[2],dimensions.height/vb[3]);
     const ox=(dimensions.width-vb[2]*scale)/2,oy=(dimensions.height-vb[3]*scale)/2;
     const baseId=blocks.reduce((max,block)=>Math.max(max,block.id),0),imported:Block[]=[];
+    const styleValue=(node:Element,name:string)=>{let current:Element|null=node;while(current){const inline=current.getAttribute("style")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(name+":"))?.slice(name.length+1).trim();const value=inline||current.getAttribute(name);if(value)return value;current=current.parentElement;}return "";};
     Array.from(root.querySelectorAll("image,text")).slice(0,300).forEach((node,index)=>{
-     const num=(name:string,fallback:number)=>{const value=parseFloat(node.getAttribute(name)||"");return Number.isFinite(value)?value:fallback};
+     const num=(name:string,fallback:number)=>{const value=parseFloat(styleValue(node,name));return Number.isFinite(value)?value:fallback};
      const id=baseId+index+1;
      if(node.localName==="image"){
       const src=node.getAttribute("href")||node.getAttributeNS("http://www.w3.org/1999/xlink","href")||"";
@@ -70,13 +71,13 @@ export default function LayoutTool(){
        const tspans=Array.from(node.querySelectorAll(":scope > tspan"));
        const textContent=(tspans.length?tspans.map(span=>(span.textContent||"").trim()).join("\n"):(node.textContent||"").trim()).replace(/\n{3,}/g,"\n\n");
        if(!textContent)return;
-      const rawFill=node.getAttribute("fill")||"#263044";
+      const rawFill=styleValue(node,"fill")||"#263044";
       const color=/^#[0-9a-f]{3,8}$/i.test(rawFill)||/^rgba?\([\d\s.,%]+\)$/i.test(rawFill)||/^(black|white|red|blue|green|gray|grey|transparent)$/i.test(rawFill)?rawFill:"#263044";
-      const requestedFont=(node.getAttribute("font-family")||"Arial").replace(/["']/g,"").trim();
+      const requestedFont=styleValue(node,"font-family").replace(/["']/g,"").trim()||"Arial";
       const fontFamily=["Arial","sans-serif","serif","Georgia","Times New Roman","Verdana","Courier New"].includes(requestedFont)?requestedFont:"Arial";
-      const fontWeight=/^(bold|[6-9]00)$/i.test(node.getAttribute("font-weight")||"")?"bold":"normal";
-      const fontStyle=node.getAttribute("font-style")==="italic"?"italic":"normal";
-      const textAnchor=node.getAttribute("text-anchor");
+      const fontWeight=/^(bold|[6-9]00)$/i.test(styleValue(node,"font-weight"))?"bold":"normal";
+      const fontStyle=styleValue(node,"font-style")==="italic"?"italic":"normal";
+      const textAnchor=styleValue(node,"text-anchor");
       const align:Block["align"]=textAnchor==="middle"?"center":textAnchor==="end"?"right":"left";
       imported.push({id,type:"text",text:textContent,x,y,width:Math.max(100,Math.min(dimensions.width-24,Math.max(100,textContent.length*size*.58))),height:Math.max(40,size*Math.max(1,textContent.split("\n").length)*1.35),page,fontSize:size,color,align,fontFamily,fontWeight,fontStyle});
      }
