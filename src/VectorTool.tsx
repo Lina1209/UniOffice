@@ -133,6 +133,7 @@ export default function VectorTool() {
           saved.shapes.every((s: any) => s && Number.isFinite(s.id) &&
             ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
+            (s.kind !== "image" || typeof s.src === "string" && s.src.length <= 25 * 1024 * 1024 && /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s.src)) &&
             (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))))) {
           setShapes(saved.shapes);
           setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
@@ -174,6 +175,7 @@ export default function VectorTool() {
           data.shapes.every((s: any) => s && Number.isFinite(s.id) &&
             ["rect", "ellipse", "line", "text", "curve", "freehand", "image"].includes(s.kind) &&
             [s.x, s.y, s.w, s.h].every(Number.isFinite) && typeof s.color === "string" &&
+            (s.kind !== "image" || typeof s.src === "string" && s.src.length <= 25 * 1024 * 1024 && /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s.src)) &&
             (!s.points || Array.isArray(s.points) && s.points.every((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))));
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
         setShapes(data.shapes); setSelected(null);
