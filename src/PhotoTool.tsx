@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
+import { consumeAssetForEditor } from "./assetHandoff";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -270,6 +271,12 @@ export default function PhotoTool() {
     reader.onerror = () => window.alert("Не удалось прочитать изображение.");
     reader.readAsDataURL(file);
   }
+
+  useEffect(() => {
+    if (!storageReady) return;
+    const file = consumeAssetForEditor("photo");
+    if (file) readImage(file, !base);
+  }, [storageReady, base?.id]);
 
   function addText() {
     const text = window.prompt("Введите текст слоя:", "Новый текст");
