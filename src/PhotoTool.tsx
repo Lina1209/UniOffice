@@ -23,6 +23,7 @@ type Layer = {
   fontSize?: number;
   color?: string;
   opacity: number;
+  blendMode?: GlobalCompositeOperation;
   visible: boolean;
 };
 
@@ -185,6 +186,7 @@ export default function PhotoTool() {
         if (!layer.visible || layer.id === base.id) continue;
         ctx.save();
         ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blendMode || "source-over";
         if (layer.type === "image" && layer.src) {
           const image = new Image();
           image.src = layer.src;
@@ -464,6 +466,7 @@ export default function PhotoTool() {
         {selected && <section className="photo-adjust">
           <h4>Параметры слоя</h4>
           <label>Прозрачность <b>{Math.round(selected.opacity * 100)}%</b><input type="range" min="0" max="100" value={Math.round(selected.opacity * 100)} onChange={event => updateSelected({ opacity: Number(event.target.value) / 100 })} /></label>
+          <label>Режим наложения<select className="tool-select" value={selected.blendMode||"source-over"} onChange={event=>updateSelected({blendMode:event.target.value as GlobalCompositeOperation})}><option value="source-over">Обычный</option><option value="multiply">Умножение</option><option value="screen">Экран</option><option value="overlay">Перекрытие</option><option value="darken">Затемнение</option><option value="lighten">Осветление</option><option value="color-dodge">Осветление основы</option><option value="color-burn">Затемнение основы</option><option value="hard-light">Жёсткий свет</option><option value="soft-light">Мягкий свет</option><option value="difference">Разница</option><option value="exclusion">Исключение</option><option value="hue">Тон</option><option value="saturation">Насыщенность</option><option value="color">Цвет</option><option value="luminosity">Яркость</option></select></label>
           <label>Поворот слоя <b>{selected.rotation || 0}°</b><input type="range" min="-180" max="180" value={selected.rotation || 0} onChange={event => updateSelected({ rotation: Number(event.target.value) })} /></label>
           <div className="toolbar-line"><button className="tool-btn" onClick={() => updateSelected({flipX:!selected.flipX})}>Отразить ↔</button><button className="tool-btn" onClick={() => updateSelected({flipY:!selected.flipY})}>Отразить ↕</button></div>
           <label>Положение X <b>{selected.x}px</b><input type="range" min="0" max={Math.max(0, (base.width || 1) - 1)} value={Math.min(selected.x, (base.width || 1) - 1)} onChange={event => updateSelected({ x: Number(event.target.value) })} /></label>
