@@ -4,7 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
-type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[] };
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
 
 type Layer = {
   id: string;
@@ -82,6 +82,7 @@ export default function PhotoTool() {
   const resizeStart = useRef<{ x: number; y: number; width: number; height: number; fontSize: number; directionX?: number; directionY?: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [polygonSelection, setPolygonSelection] = useState<{x:number;y:number}[]>([]);
+  const [polygonSelectionInverted, setPolygonSelectionInverted] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
@@ -290,7 +291,7 @@ export default function PhotoTool() {
           if (stroke.mode !== "eraser" || stroke.layerId !== layerId || !stroke.points.length) continue;
           maskCtx.save();
           if (stroke.clip) { maskCtx.beginPath(); maskCtx.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); maskCtx.clip(); }
-          if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { maskCtx.beginPath(); maskCtx.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) maskCtx.lineTo(p.x,p.y); maskCtx.closePath(); maskCtx.clip(); }
+          if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { maskCtx.beginPath(); if (stroke.clipPolygonInverted) maskCtx.rect(0, 0, target.width, target.height); maskCtx.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) maskCtx.lineTo(p.x,p.y); maskCtx.closePath(); maskCtx.clip(stroke.clipPolygonInverted ? "evenodd" : "nonzero"); }
           maskCtx.globalCompositeOperation = "destination-out"; maskCtx.lineWidth = stroke.size; maskCtx.lineCap = "round"; maskCtx.lineJoin = "round";
           if (stroke.points.length === 1) { maskCtx.beginPath(); maskCtx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); maskCtx.fill(); }
           else { maskCtx.beginPath(); maskCtx.moveTo(stroke.points[0].x, stroke.points[0].y); for (const point of stroke.points.slice(1)) maskCtx.lineTo(point.x, point.y); maskCtx.stroke(); }
@@ -336,7 +337,7 @@ export default function PhotoTool() {
         if (!stroke.points.length || stroke.mode !== "brush") return;
         target.save();
         if (stroke.clip) { target.beginPath(); target.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); target.clip(); }
-        if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { target.beginPath(); target.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) target.lineTo(p.x,p.y); target.closePath(); target.clip(); }
+        if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { target.beginPath(); if (stroke.clipPolygonInverted) target.rect(0, 0, target.canvas.width, target.canvas.height); target.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) target.lineTo(p.x,p.y); target.closePath(); target.clip(stroke.clipPolygonInverted ? "evenodd" : "nonzero"); }
         target.globalCompositeOperation = erase ? "destination-out" : "source-over";
         target.globalAlpha = erase ? 1 : Math.max(0.01, Math.min(1, stroke.opacity ?? 1));
         target.strokeStyle = stroke.color; target.fillStyle = stroke.color;
@@ -536,7 +537,7 @@ export default function PhotoTool() {
     pushDocumentHistory();
     setRedoStrokes([]);
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, opacity: brushOpacity / 100, preset: brushPreset, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, opacity: brushOpacity / 100, preset: brushPreset, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined, clipPolygonInverted: polygonSelectionInverted }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
@@ -662,7 +663,7 @@ export default function PhotoTool() {
       const cropped: Layer = { id: makeId(), name: points ? "Обрезанное лассо.png" : "Обрезанное изображение.png",
         type: "image", src: output.toDataURL("image/png"), x: 0, y: 0, width, height, sourceWidth: width, opacity: 1, visible: true };
       setLayers([cropped]); setSelectedId(cropped.id); setStrokes([]); setRedoStrokes([]);
-      setSelection(null); setPolygonSelection([]);
+      setSelection(null); setPolygonSelection([]); setPolygonSelectionInverted(false);
       setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0);
       setTool("brush"); setSaveStatus("Обрезанный проект сохранён автоматически");
     } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
@@ -689,6 +690,7 @@ export default function PhotoTool() {
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
       <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Прямоугольное выделение</button>
       <button className={tool === "lasso" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("lasso")}>Лассо</button>
+      <button className="tool-btn" disabled={polygonSelection.length < 3} onClick={() => setPolygonSelectionInverted(value => !value)}>{polygonSelectionInverted ? "Вернуть выделение" : "Инвертировать лассо"}</button>
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id || selected.locked} onClick={() => setTool("resize")}>Изменить размер</button>
