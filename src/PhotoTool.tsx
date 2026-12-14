@@ -56,6 +56,11 @@ const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PhotoTool() {
   const [layers, setLayers] = useState<Layer[]>([]);
+  const layerUndo = useRef<Layer[][]>([]);
+  const layerRedo = useRef<Layer[][]>([]);
+  const previousLayers = useRef<Layer[] | null>(null);
+  const skipLayerHistory = useRef(false);
+  const [, refreshLayerHistory] = useState(0);
   const [selectedId, setSelectedId] = useState("");
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
   const [brightness, setBrightness] = useState(100);
@@ -79,6 +84,39 @@ export default function PhotoTool() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
+
+  useEffect(() => {
+    if (skipLayerHistory.current) {
+      skipLayerHistory.current = false;
+      previousLayers.current = layers;
+      refreshLayerHistory(value => value + 1);
+      return;
+    }
+    if (previousLayers.current && previousLayers.current !== layers) {
+      layerUndo.current = [...layerUndo.current.slice(-49), previousLayers.current];
+      layerRedo.current = [];
+      refreshLayerHistory(value => value + 1);
+    }
+    previousLayers.current = layers;
+  }, [layers]);
+
+  function undoLayerChange() {
+    const previous = layerUndo.current.pop();
+    if (!previous) return;
+    layerRedo.current = [...layerRedo.current.slice(-49), layers];
+    skipLayerHistory.current = true;
+    setLayers(previous);
+    refreshLayerHistory(value => value + 1);
+  }
+
+  function redoLayerChange() {
+    const next = layerRedo.current.pop();
+    if (!next) return;
+    layerUndo.current = [...layerUndo.current.slice(-49), layers];
+    skipLayerHistory.current = true;
+    setLayers(next);
+    refreshLayerHistory(value => value + 1);
+  }
 
   const selected = layers.find(layer => layer.id === selectedId);
   const base = layers.find(layer => layer.type === "image");
@@ -608,6 +646,10 @@ export default function PhotoTool() {
         <section className="photo-adjust">
           <h4>Слои</h4>
           <p className="tool-hint">Выберите несколько слоёв с Shift или Ctrl/⌘, затем сгруппируйте. Перемещение одного участника перемещает всю группу.</p>
+          <div className="toolbar-line">
+            <button className="tool-btn" onClick={undoLayerChange} disabled={!layerUndo.current.length}>Отменить изменение слоя</button>
+            <button className="tool-btn" onClick={redoLayerChange} disabled={!layerRedo.current.length}>Повторить изменение слоя</button>
+          </div>
           <div className="photo-layer-list">
             {[...layers].reverse().map(layer => <div className={`photo-layer-row ${selectedLayerIds.includes(layer.id) ? "active" : ""}`} key={layer.id}>
               <button className="photo-layer-name" onClick={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) { setSelectedLayerIds(current => current.includes(layer.id) ? current.filter(id => id !== layer.id) : [...current, layer.id]); setSelectedId(layer.id); } else { setSelectedId(layer.id); setSelectedLayerIds([layer.id]); } }} title={layer.name}>{layer.type === "text" ? "T" : "▧"} {layer.groupId ? "▣ " : ""}{layer.name}</button>
