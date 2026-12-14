@@ -1,3 +1,5 @@
+import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
+
 export type InterchangeModule = "writer" | "pdf" | "photo" | "vector" | "layout";
 export type InterchangePackage = {
   format: "unioffice-interchange-v1";
@@ -42,4 +44,10 @@ export function packageAsNativeFile(bundle: InterchangePackage): File {
   };
   const blob = new Blob([JSON.stringify(bundle.project)], { type: "application/json" });
   return new File([blob], (bundle.title || "project") + extensions[bundle.sourceModule], { type: "application/json" });
+}
+
+export async function saveInterchangePackageToLibrary(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): Promise<void> {
+  const bundle = createInterchangePackage(sourceModule, title, project);
+  const safeTitle = (title || "project").replace(/[^a-zа-яё0-9-_]+/gi, "-").slice(0, 100);
+  await saveBlobToSharedLibrary(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }), safeTitle + ".unioffice.json");
 }
