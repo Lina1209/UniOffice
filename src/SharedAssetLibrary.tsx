@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
+import { readInterchangePackage } from "./interchange";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
@@ -55,6 +56,7 @@ export default function SharedAssetLibrary() {
  function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(name?.trim())setAssets(prev=>prev.map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));}
  function download(asset:Asset){const a=document.createElement("a");a.href=asset.data;a.download=asset.name;a.click();}
  function openInEditor(target:"photo"|"vector"|"layout",asset:Asset){queueAssetForEditor(target,{target,name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в "+(target==="photo"?"UniPhoto":target==="vector"?"UniVector":"UniLayout")+"…");}
+ async function openInterchange(asset:Asset){try{const response=await fetch(asset.data);const file=new File([await response.blob()],asset.name,{type:"application/json"});const bundle=await readInterchangePackage(file);const extensions:Record<string,string>={writer:".uniwriter.json",pdf:".unipdf.json",photo:".uniphoto.json",vector:".univector.json",layout:".unilayout.json"};queueAssetForEditor(bundle.sourceModule,{target:bundle.sourceModule,name:(bundle.title||"project")+extensions[bundle.sourceModule],mime:"application/json",data:asset.data});setMessage("Открываю пакет «"+bundle.title+"» в "+bundle.sourceModule+"…");}catch(error){setMessage(error instanceof Error?error.message:"Не удалось открыть пакет UniOffice.");}}
  function openInWriter(asset:Asset){queueAssetForEditor("writer",{target:"writer",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniWriter…");}
  function openInPdf(asset:Asset){queueAssetForEditor("pdf",{target:"pdf",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniPDF…");}
  function remove(asset:Asset){if(window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))setAssets(prev=>prev.filter(a=>a.id!==asset.id));}
@@ -62,7 +64,7 @@ export default function SharedAssetLibrary() {
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
    <div style={{display:"flex",alignItems:"center",gap:10,marginRight:"auto"}}><FolderOpen size={26}/><div><h2 style={{margin:0}}>Общая библиотека материалов</h2><small>Материалы доступны в UniOffice на этом устройстве</small></div></div>
    <button className="primary-button" onClick={()=>input.current?.click()}><Plus size={16}/> Добавить файлы</button>
-   <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,.svg,.pdf,.txt,.html" onChange={e=>void importFiles(e.target.files)}/>
+   <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,application/json,.svg,.pdf,.txt,.html,.unioffice.json" onChange={e=>void importFiles(e.target.files)}/>
   </div>
   <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
    <label style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:220,border:"1px solid var(--border,#d8deea)",borderRadius:10,padding:"9px 12px"}}><Search size={17}/><input aria-label="Поиск материалов" placeholder="Поиск по названию…" value={query} onChange={e=>setQuery(e.target.value)} style={{border:0,outline:0,background:"transparent",width:"100%"}}/></label>
@@ -82,6 +84,7 @@ export default function SharedAssetLibrary() {
       {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>В UniPhoto</button>}
       {(/\.pdf$/i.test(asset.name)||asset.mime==="application/pdf")&&<button className="primary-button secondary" onClick={()=>openInPdf(asset)}>В UniPDF</button>}
       {(asset.mime.startsWith("image/")||/\.(html?|txt)$/i.test(asset.name)||asset.mime==="text/html"||asset.mime==="text/plain")&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>В UniWriter</button>}
+      {/\\.unioffice\\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>void openInterchange(asset)}>Открыть пакет</button>}
       {(/\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
