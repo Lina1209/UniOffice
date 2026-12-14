@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { PDFDocument } from "pdf-lib";
 import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
@@ -67,7 +68,40 @@ export default function LayoutTool(){
   if(!active||active.page!==page)return;
   setBlocks(current=>{const indices=current.map((b,i)=>b.page===page?i:-1).filter(i=>i>=0);const index=indices.indexOf(current.findIndex(b=>b.id===active.id));const next=index+(direction==="forward"?1:-1);if(index<0||next<0||next>=indices.length)return current;const copy=[...current];const a=indices[index],b=indices[next];[copy[a],copy[b]]=[copy[b],copy[a]];return copy});
  }
- async function exportPdf(){window.print()}
+ async function exportPdf(){
+  try{
+   const pdf=await PDFDocument.create();
+   const dimensions=pageDimensions();
+   const pageWidth=dimensions.width*.75,pageHeight=dimensions.height*.75;
+   const pages=Array.from({length:pageCount},()=>pdf.addPage([pageWidth,pageHeight]));
+   for(const block of blocks){
+    const target=pages[Math.max(0,Math.min(pageCount-1,block.page-1))];
+    const x=block.x*.75,y=pageHeight-(block.y+block.height)*.75,w=block.width*.75,h=block.height*.75;
+    if(block.type==="image"&&block.src){
+     const response=await fetch(block.src);const bytes=new Uint8Array(await response.arrayBuffer());
+     const embedded=block.src.startsWith("data:image/jpeg")||block.src.startsWith("data:image/jpg")?await pdf.embedJpg(bytes):await pdf.embedPng(bytes);
+     const scaleX=w/embedded.width,scaleY=h/embedded.height;
+     let drawW=w,drawH=h,drawX=x,drawY=y;
+     if(block.imageFit==="contain"){const scale=Math.min(scaleX,scaleY);drawW=embedded.width*scale;drawH=embedded.height*scale;drawX=x+(w-drawW)/2;drawY=y+(h-drawH)/2;}
+     else if(block.imageFit==="cover"){const scale=Math.max(scaleX,scaleY);drawW=embedded.width*scale;drawH=embedded.height*scale;drawX=x+(w-drawW)/2;drawY=y+(h-drawH)/2;}
+     target.drawImage(embedded,{x:drawX,y:drawY,width:drawW,height:drawH});
+     continue;
+    }
+    if(block.type==="text"){
+     const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(block.width*2));canvas.height=Math.max(1,Math.ceil(block.height*2));
+     const ctx=canvas.getContext("2d");if(!ctx)continue;
+     ctx.scale(2,2);ctx.fillStyle=block.color;ctx.font=` ${block.fontSize}px Arial, sans-serif`;ctx.textBaseline="top";ctx.textAlign=block.align;
+     const lines:string[]=[];for(const paragraph of block.text.split("\\n")){let line="";for(const word of paragraph.split(/\\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>Math.max(20,block.width-12)){lines.push(line);line=word}else line=next;}lines.push(line);}
+     const lineHeight=block.fontSize*1.45;const anchor=block.align==="center"?block.width/2:block.align==="right"?block.width-6:6;
+     lines.forEach((line,index)=>{if(index*lineHeight<block.height)ctx.fillText(line,anchor,index*lineHeight,Math.max(20,block.width-12));});
+     const png=await new Promise<Uint8Array>((resolve,reject)=>canvas.toBlob(async blob=>{if(!blob){reject(new Error("Не удалось подготовить текст"));return;}resolve(new Uint8Array(await blob.arrayBuffer()));},"image/png"));
+     const image=await pdf.embedPng(png);target.drawImage(image,{x,y,width:w,height:h});
+    }
+   }
+   const bytes=await pdf.save();await saveFileAs(new Blob([bytes],{type:"application/pdf"}),`${(projectTitle||"unilayout").replace(/[^a-zа-яё0-9-_]+/gi,"-")}.pdf`);
+   setSaveState("PDF экспортирован");
+  }catch(error){alert(error instanceof Error?"Не удалось создать PDF: "+error.message:"Не удалось создать PDF.");}
+ }
  return <div className="tool-wrap">
   <AIAssistant module="layout" context={"Проект: "+projectTitle+"\nТекущая страница: "+page+" из "+pageCount+"\nОбъекты:\n"+blocks.filter(b=>b.page===page).map(b=>b.type+": "+b.text).join("\n")} onApply={action=>{if(action.type==="add_text_block"&&typeof action.text==="string"){const id=Date.now();setBlocks(current=>[...current,{id,type:"text",text:action.text!,x:54,y:Math.min(650,180+blocks.filter(b=>b.page===page).length*24),width:450,height:120,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id);}}}/>\n  <div className="toolbar-line">
    <label className="tool-hint">Формат <select className="tool-input" value={pageSize} onChange={e=>setPageSize(e.target.value as "A4"|"A5"|"Letter")}><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option></select></label>
