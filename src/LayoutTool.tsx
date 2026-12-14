@@ -115,7 +115,7 @@ export default function LayoutTool(){
    y:Math.max(0,Math.min(dimensions.height-b.height,(e.clientY-rect.top)/scaleY-14))
   });
  }
- function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const colWidth=(595-108-(columns-1)*18)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:54+col*(colWidth+18),y:55+row*190,width:colWidth}}))}
+ function distributeColumns(){const items=blocks.filter(b=>b.page===page&&b.type==="text");if(!items.length)return;const dimensions=pageDimensions();const margin=Math.min(54,dimensions.width*.09);const gap=18;const colWidth=(dimensions.width-margin*2-(columns-1)*gap)/columns;setBlocks(all=>all.map(b=>{if(b.page!==page||b.type!=="text")return b;const index=items.findIndex(x=>x.id===b.id);const col=index%columns;const row=Math.floor(index/columns);return {...b,x:margin+col*(colWidth+gap),y:Math.min(dimensions.height-b.height,55+row*190),width:colWidth}}))}
  function duplicatePage(){
   const nextPage=pageCount+1;
   const source=blocks.filter(block=>block.page===page);
