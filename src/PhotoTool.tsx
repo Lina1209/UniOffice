@@ -4,7 +4,7 @@ import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
-type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number } };
+type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[] };
 
 type Layer = {
   id: string;
@@ -49,6 +49,7 @@ export default function PhotoTool() {
   const moveStart = useRef<{ x: number; y: number; layerX: number; layerY: number; layerId: string } | null>(null);
   const resizeStart = useRef<{ x: number; width: number; fontSize: number; layerId: string; type: "image" | "text" } | null>(null);
   const [selection, setSelection] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [polygonSelection, setPolygonSelection] = useState<{x:number;y:number}[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Проверка автосохранения…");
@@ -174,6 +175,7 @@ export default function PhotoTool() {
           if (stroke.mode !== "eraser" || stroke.layerId !== layerId || !stroke.points.length) continue;
           maskCtx.save();
           if (stroke.clip) { maskCtx.beginPath(); maskCtx.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); maskCtx.clip(); }
+          if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { maskCtx.beginPath(); maskCtx.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) maskCtx.lineTo(p.x,p.y); maskCtx.closePath(); maskCtx.clip(); }
           maskCtx.globalCompositeOperation = "destination-out"; maskCtx.lineWidth = stroke.size; maskCtx.lineCap = "round"; maskCtx.lineJoin = "round";
           if (stroke.points.length === 1) { maskCtx.beginPath(); maskCtx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2); maskCtx.fill(); }
           else { maskCtx.beginPath(); maskCtx.moveTo(stroke.points[0].x, stroke.points[0].y); for (const point of stroke.points.slice(1)) maskCtx.lineTo(point.x, point.y); maskCtx.stroke(); }
@@ -219,6 +221,7 @@ export default function PhotoTool() {
         if (!stroke.points.length || stroke.mode !== "brush") return;
         target.save();
         if (stroke.clip) { target.beginPath(); target.rect(stroke.clip.x, stroke.clip.y, stroke.clip.width, stroke.clip.height); target.clip(); }
+        if (stroke.clipPolygon?.length && stroke.clipPolygon.length >= 3) { target.beginPath(); target.moveTo(stroke.clipPolygon[0].x,stroke.clipPolygon[0].y); for (const p of stroke.clipPolygon.slice(1)) target.lineTo(p.x,p.y); target.closePath(); target.clip(); }
         target.globalCompositeOperation = erase ? "destination-out" : "source-over";
         target.strokeStyle = stroke.color; target.fillStyle = stroke.color; target.lineWidth = stroke.size;
         target.lineCap = "round"; target.lineJoin = "round";
@@ -287,11 +290,12 @@ export default function PhotoTool() {
       activeStroke.current = "resize";
       return;
     }
-    if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); return; }
+    if (tool === "select") { selectionStart.current = point; activeStroke.current = "selection"; setSelection({ x: point.x, y: point.y, width: 0, height: 0 }); setPolygonSelection([]); return; }
+    if (tool === "lasso") { activeStroke.current = "lasso"; setPolygonSelection([point]); setSelection(null); return; }
     const id = makeId(); activeStroke.current = id;
     setRedoStrokes([]);
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
-    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined }]);
+    setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
   }
   function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
@@ -308,9 +312,10 @@ export default function PhotoTool() {
       return;
     }
     if (id === "selection" && selectionStart.current) { const start = selectionStart.current; setSelection({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) }); return; }
+    if (id === "lasso") { setPolygonSelection(current => [...current, point]); return; }
     setStrokes(current => current.map(stroke => stroke.id === id ? { ...stroke, points: [...stroke.points, point] } : stroke));
   }
-  function stopDrawing() { activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
+  function stopDrawing() { if (activeStroke.current === "lasso" && polygonSelection.length < 3) setPolygonSelection([]); activeStroke.current = null; selectionStart.current = null; moveStart.current = null; resizeStart.current = null; }
 
   async function saveCurrentProject() { try { await saveLocalProject("uniphoto:current", { format:"uniphoto-project-v1", savedAt:new Date().toISOString(), layers, strokes, adjustments:{brightness,contrast,saturate,gray,rotate}, selection }); setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
   async function saveProject() {
@@ -438,12 +443,13 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={addText}>＋ Текстовый слой</button>
       <button className={tool === "brush" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("brush")}>Кисть</button>
       <button className={tool === "eraser" ? "tool-btn primary" : "tool-btn"} disabled={!base || selected?.type === "text"} onClick={() => setTool("eraser")}>Ластик</button>
-      <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Выделение</button>
+      <button className={tool === "select" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("select")}>Прямоугольное выделение</button>
+      <button className={tool === "lasso" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("lasso")}>Лассо</button>
       <button className={tool === "object" ? "tool-btn primary" : "tool-btn"} disabled={!base} onClick={() => setTool("object")}>Выбор объекта</button>
       <button className={tool === "move" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("move")}>Перемещение слоя</button>
       <button className={tool === "resize" ? "tool-btn primary" : "tool-btn"} disabled={!selected || selected.id === base?.id} onClick={() => setTool("resize")}>Изменить размер</button>
       <button className="tool-btn primary" disabled={!base || !selection || selection.width < 2 || selection.height < 2} onClick={cropToSelection}>Обрезать по выделению</button>
-      <button className="tool-btn" disabled={!selection} onClick={() => setSelection(null)}>Снять выделение</button>
+      <button className="tool-btn" disabled={!selection && !polygonSelection.length} onClick={() => {setSelection(null);setPolygonSelection([]);}}>Снять выделение</button>
       <button className="tool-btn" onClick={() => setRotate(value => value + 90)} disabled={!base}>Повернуть 90°</button>
       <button className="tool-btn" onClick={() => { setBrightness(100); setContrast(100); setSaturate(100); setGray(0); setRotate(0); }} disabled={!base}>Сбросить эффекты</button>
       <button className="tool-btn" disabled={!base} onClick={()=>void saveCurrentProject()}>Сохранить</button><button className="tool-btn" disabled={!base} onClick={()=>void saveProject()}>Сохранить как…</button>
@@ -455,7 +461,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "ew-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none"><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
