@@ -256,12 +256,17 @@ export default function VectorTool() {
       return;
     }
     if (shape.kind === "curve" && shape.curveNodes) {
-      let bestIndex = 0, bestDistance = -1;
-      const segmentCount = shape.closed ? pts.length : pts.length - 1;
-      for (let i = 0; i < segmentCount; i++) {
-        const next = (i + 1) % pts.length;
-        const distance = Math.hypot(pts[next].x - pts[i].x, pts[next].y - pts[i].y);
-        if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+      let bestIndex = selectedNode?.id === shape.id
+        ? (shape.closed ? selectedNode.index % pts.length : Math.min(selectedNode.index, pts.length - 2))
+        : 0;
+      if (selectedNode?.id !== shape.id) {
+        let bestDistance = -1;
+        const segmentCount = shape.closed ? pts.length : pts.length - 1;
+        for (let i = 0; i < segmentCount; i++) {
+          const next = (i + 1) % pts.length;
+          const distance = Math.hypot(pts[next].x - pts[i].x, pts[next].y - pts[i].y);
+          if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+        }
       }
       const next = (bestIndex + 1) % pts.length;
       const first = pts[bestIndex], second = pts[next];
@@ -277,10 +282,15 @@ export default function VectorTool() {
       setSelectedNode({ id: shape.id, index });
       return;
     }
-    let bestIndex = 0, bestDistance = -1;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const distance = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-      if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+    let bestIndex = selectedNode?.id === shape.id
+      ? Math.min(selectedNode.index, pts.length - 2)
+      : 0;
+    if (selectedNode?.id !== shape.id) {
+      let bestDistance = -1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const distance = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        if (distance > bestDistance) { bestDistance = distance; bestIndex = i; }
+      }
     }
     const first = pts[bestIndex], second = pts[bestIndex + 1];
     const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
