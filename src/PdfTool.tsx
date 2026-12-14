@@ -280,6 +280,32 @@ export default function PdfTool() {
     finally { setBusy(false); }
   }
 
+  async function exportPageAsImage() {
+    if (!bytes || busy) return;
+    setBusy(true);
+    try {
+      const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+      const sourcePage = await doc.getPage(page);
+      const viewport = sourcePage.getViewport({ scale: 2 });
+      const output = document.createElement("canvas");
+      output.width = Math.ceil(viewport.width);
+      output.height = Math.ceil(viewport.height);
+      const context = output.getContext("2d");
+      if (!context) throw new Error("Canvas недоступен.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, output.width, output.height);
+      await sourcePage.render({ canvasContext: context, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => output.toBlob(value => value ? resolve(value) : reject(new Error("Не удалось сформировать PNG.")), "image/png"));
+      const base = fileName.replace(/\\.pdf$/i, "") || "page";
+      await saveFileAs(blob, base + "-page-" + page + ".png");
+      output.width = 0;
+      output.height = 0;
+      setNote("Страница " + page + " экспортирована в PNG.");
+    } catch {
+      setNote("Не удалось экспортировать страницу в изображение.");
+    } finally { setBusy(false); }
+  }
+
   async function extractPage() {
     if (!bytes) return;
     setBusy(true);
@@ -586,6 +612,7 @@ export default function PdfTool() {
         <button className="tool-btn" disabled={busy || page <= 1} onClick={() => mutate(async d => { const source = await PDFDocument.load(await d.save()); const indices = source.getPageIndices(); [indices[page - 2], indices[page - 1]] = [indices[page - 1], indices[page - 2]]; const reordered = await PDFDocument.create(); const copied = await reordered.copyPages(source, indices); copied.forEach(p => reordered.addPage(p)); const rebuilt = await reordered.save(); const replacement = await PDFDocument.load(rebuilt); d.getPages().forEach((_, i) => d.removePage(0)); const pagesToAdd = await d.copyPages(replacement, replacement.getPageIndices()); pagesToAdd.forEach(p => d.addPage(p)); }, "unioffice-reordered.pdf")}>↑ Переместить выше</button>
         <button className="tool-btn" disabled={busy || page >= pages} onClick={() => mutate(async d => { const source = await PDFDocument.load(await d.save()); const indices = source.getPageIndices(); [indices[page - 1], indices[page]] = [indices[page], indices[page - 1]]; const reordered = await PDFDocument.create(); const copied = await reordered.copyPages(source, indices); copied.forEach(p => reordered.addPage(p)); const rebuilt = await reordered.save(); const replacement = await PDFDocument.load(rebuilt); d.getPages().forEach(() => d.removePage(0)); const pagesToAdd = await d.copyPages(replacement, replacement.getPageIndices()); pagesToAdd.forEach(p => d.addPage(p)); }, "unioffice-reordered.pdf")}>↓ Переместить ниже</button>
         <button className="tool-btn" disabled={busy} onClick={extractPage}>Скачать эту страницу</button>
+        <button className="tool-btn" disabled={busy} onClick={()=>void exportPageAsImage()}>Экспорт страницы в PNG</button>
         <input aria-label="Страницы для извлечения" value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Страницы: 1, 3-5" style={{width:150}} />
         <button className="tool-btn" disabled={busy || !pageRange.trim()} onClick={()=>void extractSelectedPages()}>Извлечь выбранные страницы</button>
         <label className="tool-btn">Объединить с…<input hidden type="file" accept="application/pdf" onChange={e => e.target.files?.[0] && merge(e.target.files[0])} /></label>
