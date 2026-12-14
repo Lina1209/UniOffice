@@ -276,9 +276,20 @@ export default function PhotoTool() {
     });
   }
 
-  function canvasPoint(event: React.PointerEvent<HTMLCanvasElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) * (event.currentTarget.width / rect.width), y: (event.clientY - rect.top) * (event.currentTarget.height / rect.height) };
+  function canvasPoint(event: React.PointerEvent<HTMLElement>) {
+    const rect = canvas.current?.getBoundingClientRect();
+    const target = canvas.current;
+    if (!rect || !target) return { x: 0, y: 0 };
+    return { x: (event.clientX - rect.left) * (target.width / rect.width), y: (event.clientY - rect.top) * (target.height / rect.height) };
+  }
+  function startHandleResize(event: React.PointerEvent<HTMLElement>) {
+    if (!selected || selected.id === base?.id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = canvasPoint(event);
+    resizeStart.current = { x: point.x, y: point.y, width: selected.width, height: selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width), fontSize: selected.fontSize || 42, layerId: selected.id, type: selected.type };
+    activeStroke.current = "resize";
   }
   function startDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!base) return;
@@ -320,7 +331,7 @@ export default function PhotoTool() {
     const strokeMode: "brush" | "eraser" = tool === "eraser" ? "eraser" : "brush";
     setStrokes(current => [...current, { id, points: [point], color: brushColor, size: brushSize, mode: strokeMode, opacity: brushOpacity / 100, preset: brushPreset, layerId: tool === "eraser" ? (selected?.type === "image" ? selected.id : base.id) : undefined, clip: selection ? { ...selection } : undefined, clipPolygon: polygonSelection.length >= 3 ? polygonSelection.map(p=>({...p})) : undefined }]);
   }
-  function continueDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
+  function continueDrawing(event: React.PointerEvent<HTMLElement>) {
     const id = activeStroke.current; if (!id) return; const point = canvasPoint(event);
     if (id === "move" && moveStart.current) {
       const start = moveStart.current;
@@ -481,7 +492,7 @@ export default function PhotoTool() {
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
-      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "nwse-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />{tool === "resize" && <div className="photo-transform-handles" aria-hidden="true" style={{left:(selected.x/(canvas.current?.width||1)*100)+"%",top:(selected.y/(canvas.current?.height||1)*100)+"%",width:(selected.width/(canvas.current?.width||1)*100)+"%",height:(((selected.type==="text"?(selected.fontSize||42)*1.6:(selected.height||selected.width)*selected.width/(selected.sourceWidth||selected.width))/(canvas.current?.height||1))*100)+"%",transform:`rotate(${selected.rotation||0}deg)`,transformOrigin:"center center"}}><i className="handle-nw"/><i className="handle-ne"/><i className="handle-sw"/><i className="handle-se"/></div>}}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
+      <div className="photo-preview"><div className="photo-canvas-shell"><canvas ref={canvas} onPointerDown={startDrawing} onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{ cursor: tool === "move" ? "move" : tool === "resize" ? "nwse-resize" : tool === "object" ? "pointer" : "crosshair", touchAction: "none" }} />{selected && selected.id !== base.id && selected.visible && <div className="photo-selection" style={{ left: (selected.x / (canvas.current?.width || 1) * 100) + "%", top: (selected.y / (canvas.current?.height || 1) * 100) + "%", width: (selected.width / (canvas.current?.width || 1) * 100) + "%", height: (((selected.type === "text" ? (selected.fontSize || 42) * 1.6 : (selected.height || selected.width) * selected.width / (selected.sourceWidth || selected.width))) / (canvas.current?.height || 1) * 100) + "%", transform: `rotate(${selected.rotation || 0}deg)`, transformOrigin: "center center" }} />{tool === "resize" && <div className="photo-transform-handles" onPointerMove={continueDrawing} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} style={{left:(selected.x/(canvas.current?.width||1)*100)+"%",top:(selected.y/(canvas.current?.height||1)*100)+"%",width:(selected.width/(canvas.current?.width||1)*100)+"%",height:(((selected.type==="text"?(selected.fontSize||42)*1.6:(selected.height||selected.width)*selected.width/(selected.sourceWidth||selected.width))/(canvas.current?.height||1))*100)+"%",transform:`rotate(${selected.rotation||0}deg)`,transformOrigin:"center center"}}><i className="handle-nw" onPointerDown={startHandleResize}/><i className="handle-ne" onPointerDown={startHandleResize}/><i className="handle-sw" onPointerDown={startHandleResize}/><i className="handle-se" onPointerDown={startHandleResize}/></div>}}{selection && <div className="photo-selection" style={{ left: (selection.x / (canvas.current?.width || 1) * 100) + "%", top: (selection.y / (canvas.current?.height || 1) * 100) + "%", width: (selection.width / (canvas.current?.width || 1) * 100) + "%", height: (selection.height / (canvas.current?.height || 1) * 100) + "%" }} />}{polygonSelection.length>1&&<svg className="photo-lasso-overlay" viewBox={`0 0 ${canvas.current?.width||1} ${canvas.current?.height||1}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}><polyline points={polygonSelection.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#00a8ff" strokeWidth="2" strokeDasharray="6 4"/></svg>}</div></div>
       <aside className="photo-side-panel">
         <section className="photo-adjust">
           <h4>Слои</h4>
