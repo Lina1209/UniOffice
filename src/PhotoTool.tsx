@@ -113,6 +113,7 @@ export default function PhotoTool() {
   function pushDocumentHistory() {
     layerUndo.current = [...layerUndo.current.slice(-49), currentHistorySnapshot()];
     layerRedo.current = [];
+    skipLayerHistory.current = true;
     refreshLayerHistory(value => value + 1);
   }
 
@@ -125,8 +126,9 @@ export default function PhotoTool() {
       return;
     }
     const previous = previousDocument.current;
-    if (previous && (previous.layers !== layers || previous.brightness !== brightness ||
-      previous.contrast !== contrast || previous.saturate !== saturate || previous.gray !== gray || previous.rotate !== rotate)) {
+    if (previous && (previous.layers !== layers || previous.strokes.length !== strokes.length ||
+      previous.brightness !== brightness || previous.contrast !== contrast ||
+      previous.saturate !== saturate || previous.gray !== gray || previous.rotate !== rotate)) {
       layerUndo.current = [...layerUndo.current.slice(-49), previous];
       layerRedo.current = [];
       refreshLayerHistory(value => value + 1);
