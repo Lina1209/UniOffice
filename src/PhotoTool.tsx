@@ -334,6 +334,26 @@ export default function PhotoTool() {
     });
   }
 
+  function alignSelectedLayers(mode: "left" | "top" | "centerX" | "centerY") {
+    const ids = new Set(selectedLayerIds.filter(id => id !== base?.id));
+    const targets = layers.filter(layer => ids.has(layer.id) && !layer.locked);
+    if (targets.length < 2) return;
+    const minX = Math.min(...targets.map(layer => layer.x));
+    const minY = Math.min(...targets.map(layer => layer.y));
+    const maxX = Math.max(...targets.map(layer => layer.x + layer.width));
+    const maxY = Math.max(...targets.map(layer => layer.y + (layer.type === "text" ? (layer.fontSize || 42) * 1.6 : (layer.height || layer.width))));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    setLayers(current => current.map(layer => {
+      if (!ids.has(layer.id) || layer.locked) return layer;
+      const height = layer.type === "text" ? (layer.fontSize || 42) * 1.6 : (layer.height || layer.width);
+      if (mode === "left") return { ...layer, x: minX };
+      if (mode === "top") return { ...layer, y: minY };
+      if (mode === "centerX") return { ...layer, x: centerX - layer.width / 2 };
+      return { ...layer, y: centerY - height / 2 };
+    }));
+  }
+
   function canvasPoint(event: React.PointerEvent<HTMLElement>) {
     const rect = canvas.current?.getBoundingClientRect();
     const target = canvas.current;
@@ -571,6 +591,10 @@ export default function PhotoTool() {
             <button className="tool-btn" onClick={groupSelectedLayers} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>Сгруппировать</button>
             <button className="tool-btn" onClick={renameSelectedLayer} disabled={!selected || selected.id === base.id || selected.locked}>Переименовать</button>
             <button className="tool-btn" onClick={ungroupSelectedLayers} disabled={!layers.some(layer => selectedLayerIds.includes(layer.id) && layer.groupId)}>Разгруппировать</button>
+            <button className="tool-btn" onClick={() => alignSelectedLayers("left")} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>По левому краю</button>
+            <button className="tool-btn" onClick={() => alignSelectedLayers("top")} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>По верхнему краю</button>
+            <button className="tool-btn" onClick={() => alignSelectedLayers("centerX")} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>По центру X</button>
+            <button className="tool-btn" onClick={() => alignSelectedLayers("centerY")} disabled={selectedLayerIds.filter(id => id !== base.id).length < 2}>По центру Y</button>
             <button className="tool-btn" onClick={duplicateSelected} disabled={!selected || selected.id === base.id}>Дублировать</button>
             <button className="tool-btn" onClick={() => moveLayer(-1)} disabled={!selected || selected.id === base.id || selected.locked}>Ниже</button>
             <button className="tool-btn" onClick={() => moveLayer(1)} disabled={!selected || selected.id === base.id || selected.locked}>Выше</button>
