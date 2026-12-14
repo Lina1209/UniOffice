@@ -250,20 +250,34 @@ export default function VectorTool() {
           }
         });
         const transformed = imported.map((shape, index) => applySvgAncestorTransforms(shape, nodes[index]));
-        // Preserve the nearest SVG <g> relationship as an editable UniVector group.
+        // UniVector currently supports one editable group level. Flatten nested SVG
+        // groups into their outermost <g>, so artwork that was grouped together
+        // remains selectable and transformable as one unit after import.
+        const outerGroupFor = (node: Element): Element | null => {
+          let current: Element | null = node.parentElement;
+          let outer: Element | null = null;
+          while (current && current !== xml.documentElement) {
+            if (current.localName === "g") outer = current;
+            current = current.parentElement;
+          }
+          return outer;
+        };
         const groupMembers = new Map<Element, number[]>();
         nodes.slice(0, transformed.length).forEach((node, index) => {
-          const group = node.parentElement?.closest("g");
+          const group = outerGroupFor(node);
           if (!group) return;
           const members = groupMembers.get(group) || [];
           members.push(transformed[index].id);
           groupMembers.set(group, members);
         });
         const groupIds = new Map<Element, number>();
-        const nextGroupId = Math.max(Date.now(), ...shapes.map(shape => shape.groupId || 0)) + 1;
-        Array.from(groupMembers.keys()).forEach((group, index) => groupIds.set(group, nextGroupId + index));
+        let nextGroupId = Math.max(Date.now(), ...shapes.map(shape => shape.groupId || 0)) + 1;
+        Array.from(groupMembers.keys()).forEach(group => {
+          while (shapes.some(shape => shape.groupId === nextGroupId) || Array.from(groupIds.values()).includes(nextGroupId)) nextGroupId++;
+          groupIds.set(group, nextGroupId++);
+        });
         const importedWithGroups = transformed.map((shape, index) => {
-          const group = nodes[index].parentElement?.closest("g");
+          const group = outerGroupFor(nodes[index]);
           const members = group ? groupMembers.get(group) : undefined;
           return members && members.length > 1 ? { ...shape, groupId: groupIds.get(group!) } : shape;
         });
