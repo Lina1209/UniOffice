@@ -277,7 +277,7 @@ export default function PhotoTool() {
   useEffect(() => {
     if (!storageReady) return;
     const file = consumeAssetForEditor("photo");
-    if (file) readImage(file, !base);
+    if (file) { if(/\\.uniphoto\\.json$/i.test(file.name)) loadProject(file); else readImage(file, !base); }
   }, [storageReady, base?.id]);
 
   function addText() {
