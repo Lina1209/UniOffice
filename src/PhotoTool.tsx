@@ -3,6 +3,7 @@ import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
+import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -714,6 +715,15 @@ export default function PhotoTool() {
     const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
     void saveFileAs(new Blob([svgText],{type:"image/svg+xml;charset=utf-8"}),"unioffice-photo-layers.svg");
   }
+  async function saveCompositeToLibrary() {
+    const source=canvas.current;
+    if(!source||!base)return;
+    try {
+      const blob=await new Promise<Blob>((resolve,reject)=>source.toBlob(value=>value?resolve(value):reject(new Error("Не удалось подготовить изображение.")),"image/png"));
+      await saveBlobToSharedLibrary(blob,(projectTitle||"unioffice-photo")+".png");
+      setSaveStatus("Сводное изображение добавлено в общую библиотеку");
+    } catch(error) { window.alert(error instanceof Error?error.message:"Не удалось сохранить изображение в библиотеку."); }
+  }
   function download(type: "image/png" | "image/jpeg") {
     canvas.current?.toBlob(blob => {
       if (!blob) return;
@@ -750,6 +760,7 @@ export default function PhotoTool() {
       }} /></label>
       <button className="tool-btn" disabled={!base} onClick={exportLayeredSvg}>Экспорт слоёв SVG</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/png")}>Скачать PNG</button>
+      <button className="tool-btn" disabled={!base} onClick={saveCompositeToLibrary}>В общую библиотеку</button>
       <button className="tool-btn" disabled={!base} onClick={() => download("image/jpeg")}>Скачать JPEG</button>
     </div>
     {base ? <div className="photo-work photo-layer-work">
