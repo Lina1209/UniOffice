@@ -10,6 +10,7 @@ import { loadLocalProject, saveLocalProject } from "./projectStorage";
 import { saveFileAs } from "./fileActions";
 import AIAssistant from "./AIAssistant";
 import SharedAssetLibrary from "./SharedAssetLibrary";
+import type { AssetEditorTarget } from "./assetHandoff";
 
 type ModuleId = "writer" | "layout" | "pdf" | "vector" | "photo" | "library";
 const modules: { id: ModuleId; name: string; subtitle: string; icon: typeof FileText }[] = [
@@ -47,6 +48,7 @@ function inlineRuns(node:Node):TextRun[]{
 export default function App(){
  const [active,setActive]=useState<ModuleId>("writer"),[content,setContent]=useState(()=>localStorage.getItem("unioffice-document")||starter),[title,setTitle]=useState("Без названия"),[saved,setSaved]=useState(true),[sidebar,setSidebar]=useState(true),[notice,setNotice]=useState(""),[pageMargin,setPageMargin]=useState(()=>Number(localStorage.getItem("unioffice-page-margin"))||20),[pageSize,setPageSize]=useState<"A4"|"A5"|"Letter">("A4"),[pageOrientation,setPageOrientation]=useState<"portrait"|"landscape">("portrait"),[writerStorageReady,setWriterStorageReady]=useState(false),[writerSaveStatus,setWriterSaveStatus]=useState("Локальное сохранение");
  const editor=useRef<HTMLDivElement>(null),docxInput=useRef<HTMLInputElement>(null),imageInput=useRef<HTMLInputElement>(null),nativeInput=useRef<HTMLInputElement>(null);
+ useEffect(()=>{const navigate=(event:Event)=>{const target=(event as CustomEvent<{target:AssetEditorTarget}>).detail?.target;if(target==="photo"||target==="vector"||target==="layout")setActive(target);};window.addEventListener("unioffice:navigate-editor",navigate);return()=>window.removeEventListener("unioffice:navigate-editor",navigate);},[]);
  useEffect(()=>{localStorage.setItem("unioffice-document",content)},[content]);
  useEffect(()=>{let cancelled=false;(async()=>{try{const project=await loadLocalProject<any>("uniwriter:current");if(cancelled)return;if(project?.format==="uniwriter-project-v1"&&typeof project.content==="string"){setContent(project.content);setTitle(typeof project.title==="string"?project.title:"Без названия");if(Number.isFinite(project.pageMargin))setPageMargin(Math.max(10,Math.min(40,project.pageMargin)));if(["A4","A5","Letter"].includes(project.pageSize))setPageSize(project.pageSize);if(project.pageOrientation==="landscape"||project.pageOrientation==="portrait")setPageOrientation(project.pageOrientation);setWriterSaveStatus("Последний документ восстановлен");}}catch{setWriterSaveStatus("Восстановление недоступно")}finally{if(!cancelled)setWriterStorageReady(true)}})();return()=>{cancelled=true}},[]);
  useEffect(()=>{if(!writerStorageReady)return;setWriterSaveStatus("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("uniwriter:current",{format:"uniwriter-project-v1",content,title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()}).then(()=>{setWriterSaveStatus("Автосохранено");setSaved(true)}).catch(()=>{setWriterSaveStatus("Ошибка автосохранения");setSaved(false)})},500);return()=>window.clearTimeout(timer)},[writerStorageReady,content,title,pageMargin,pageSize,pageOrientation]);
