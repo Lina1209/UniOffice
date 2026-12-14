@@ -8,7 +8,7 @@ type Asset = { id:string; name:string; type:string; mime:string; data:string; si
 const KEY = "unioffice:shared-assets:v1";
 const MAX_ITEM = 20 * 1024 * 1024;
 const MAX_TOTAL = 100 * 1024 * 1024;
-const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?)$/i.test(file.name);
+const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json)$/i.test(file.name);
 
 export default function SharedAssetLibrary() {
  const [assets,setAssets]=useState<Asset[]>([]);
@@ -47,7 +47,7 @@ export default function SharedAssetLibrary() {
        })
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
     projectedTotal+=file.size;
-    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
+    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.unioffice\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
     setMessage("Добавлен материал: "+file.name);
    }catch{setMessage("Не удалось прочитать: "+file.name);}
   }
