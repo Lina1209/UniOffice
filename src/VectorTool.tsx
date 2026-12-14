@@ -458,6 +458,18 @@ export default function VectorTool() {
     if (selected === null) return;
     setShapes(items => items.map(shape => shape.id === selected ? { ...shape, ...patch } : shape));
   }
+  function updateSelection(patch: Partial<Shape>) {
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    if (!ids.size) return;
+    setShapes(items => items.map(shape => ids.has(shape.id) ? { ...shape, ...patch } : shape));
+  }
+  function transformSelectionRotation(delta: number) {
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    if (!ids.size) return;
+    setShapes(items => items.map(shape => ids.has(shape.id)
+      ? { ...shape, rotation: Math.max(-360, Math.min(360, (shape.rotation || 0) + delta)) }
+      : shape));
+  }
   function duplicateSelected() {
     const ids = selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected];
     const sources = shapes.filter(shape => ids.includes(shape.id));
@@ -684,6 +696,17 @@ export default function VectorTool() {
       </svg>
     </div>
     <p className="tool-hint">Перетаскивайте фигуры. Для кривой Безье выберите её и перемещайте четыре узла: две опорные точки и две управляющие ручки. Свободное перо рисует линию движением пальца или мыши.</p>
+    {selectedIds.length > 1 && <div className="toolbar-line">
+      <strong className="tool-hint">Общие параметры выделения: {selectedIds.length} объектов</strong>
+      <label className="tool-hint">Непрозрачность всех (%) <input className="tool-input" type="number" min="0" max="100" value={95} onChange={e=>updateSelection({opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100})}/></label>
+      <label className="tool-hint">Толщина обводки всех <input className="tool-input" type="number" min="1" max="100" defaultValue={3} onChange={e=>updateSelection({strokeWidth:Math.max(1,Math.min(100,Number(e.target.value)))})}/></label>
+      <button className="tool-btn" onClick={()=>updateSelection({flipX:undefined})}>Сбросить отражение X</button>
+      <button className="tool-btn" onClick={()=>updateSelection({flipY:undefined})}>Сбросить отражение Y</button>
+      <button className="tool-btn" onClick={()=>{setShapes(items=>items.map(shape=>selectedIds.includes(shape.id)?{...shape,flipX:!shape.flipX}:shape));}}>Отразить всё по горизонтали</button>
+      <button className="tool-btn" onClick={()=>{setShapes(items=>items.map(shape=>selectedIds.includes(shape.id)?{...shape,flipY:!shape.flipY}:shape));}}>Отразить всё по вертикали</button>
+      <button className="tool-btn" onClick={()=>transformSelectionRotation(-15)}>Повернуть все −15°</button>
+      <button className="tool-btn" onClick={()=>transformSelectionRotation(15)}>Повернуть все +15°</button>
+    </div>}
     {selected !== null && <div className="toolbar-line">
       <button className="tool-btn danger" onClick={() => { const ids = selectedIds.length > 1 ? selectedIds : [selected]; setShapes(items => items.filter(shape => !ids.includes(shape.id))); setSelected(null); setSelectedIds([]); setSelectedNode(null); }}>Удалить выделенные ({selectedIds.length || 1})</button>
       <button className="tool-btn" onClick={() => setShapes(items => items.map(shape => shape.id === selected ? {...shape,color} : shape))}>Применить выбранный цвет</button>
