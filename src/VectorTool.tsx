@@ -277,8 +277,13 @@ export default function VectorTool() {
           const match = reference.match(/^url\\(#([^)]+)\\)$/);
           if (!match) return undefined;
           const clip = clipDefinitions.get(match[1]);
-          if (!clip || clip.children.length !== 1) return undefined;
-          const primitive = clip.children[0];
+          if (!clip) return undefined;
+          // Accept nested SVG group wrappers when they contain exactly one
+          // drawable clipping primitive. Multiple independent silhouettes need
+          // a multi-path mask model and are deliberately not flattened here.
+          const supportedClipNodes = Array.from(clip.querySelectorAll("rect, polygon, circle, ellipse, path"));
+          if (supportedClipNodes.length !== 1) return undefined;
+          const primitive = supportedClipNodes[0];
           const bbox = (() => {
             const attr = (key: string, fallback = 0) => { const value = Number(node.getAttribute(key)); return Number.isFinite(value) ? value : fallback; };
             if (node.localName === "circle") { const r=attr("r",1),cx=attr("cx"),cy=attr("cy"); return {x:cx-r,y:cy-r,w:r*2,h:r*2}; }
