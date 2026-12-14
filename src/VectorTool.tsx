@@ -223,6 +223,7 @@ export default function VectorTool() {
           const numericStyle=(name:string,fallback:number)=>{const value=Number(styleValue(name));return styleValue(name)!==""&&Number.isFinite(value)?value:fallback;};
           const importedStyle={fillColor:safeColor(fillValue,"#5266dc"),strokeColor:safeColor(strokeValue,"#5266dc"),fillEnabled:fillValue!=="none"&&node.localName!=="line",strokeEnabled:strokeValue!=="none",strokeWidth:Math.max(0,Math.min(100,numericStyle("stroke-width",1))),opacity:Math.max(0,Math.min(1,numericStyle("opacity",1))),strokeDash:styleValue("stroke-dasharray")&&styleValue("stroke-dasharray")!=="none"?"dashed" as const:"solid" as const,lineCap:(["butt","round","square"].includes(styleValue("stroke-linecap"))?styleValue("stroke-linecap"):"round") as Shape["lineCap"],lineJoin:(["miter","round","bevel"].includes(styleValue("stroke-linejoin"))?styleValue("stroke-linejoin"):"round") as Shape["lineJoin"]};
           const id = baseId + index + 1;
+          const shape: Shape = (() => {
           switch (node.localName) {
             case "rect": return {id,kind:"rect",x:n("x"),y:n("y"),w:n("width",1),h:n("height",1),color,...importedStyle};
             case "circle": { const r=n("r",1), x=n("cx")-r, y=n("cy")-r; return {id,kind:"ellipse",x,y,w:r*2,h:r*2,color,...importedStyle}; }
@@ -247,6 +248,39 @@ export default function VectorTool() {
             }
             default: return {id,kind:"rect",x:0,y:0,w:1,h:1,color};
           }
+          }})();
+          const transforms: string[] = [];
+          let ancestor: Element | null = node;
+          while (ancestor) { const value = ancestor.getAttribute("transform"); if (value) transforms.unshift(value); ancestor = ancestor.parentElement; }
+          const operations = transforms.flatMap(value => Array.from(value.matchAll(/(translate|scale|rotate)\\s*\\(([^)]*)\\)/g)).map(match => ({ type: match[1], values: match[2].trim().split(/[\\s,]+/).map(Number) })));
+          if (operations.length) {
+            const applyPoint = (point: Point): Point => {
+              let x = point.x, y = point.y;
+              for (const operation of operations) {
+                const v = operation.values;
+                if (operation.type === "translate") { x += v[0] || 0; y += v.length > 1 ? v[1] : 0; }
+                else if (operation.type === "scale") { x *= Number.isFinite(v[0]) ? v[0] : 1; y *= Number.isFinite(v[1]) ? v[1] : (Number.isFinite(v[0]) ? v[0] : 1); }
+                else if (operation.type === "rotate") {
+                  const radians = (v[0] || 0) * Math.PI / 180, cx = v.length > 2 ? v[1] : 0, cy = v.length > 2 ? v[2] : 0;
+                  const dx = x - cx, dy = y - cy;
+                  x = cx + dx * Math.cos(radians) - dy * Math.sin(radians);
+                  y = cy + dx * Math.sin(radians) + dy * Math.cos(radians);
+                }
+              }
+              return { x, y };
+            };
+            if (shape.points?.length) {
+              shape.points = shape.points.map(applyPoint);
+            } else {
+              const corners = [applyPoint({x:shape.x,y:shape.y}),applyPoint({x:shape.x+shape.w,y:shape.y}),applyPoint({x:shape.x,y:shape.y+shape.h}),applyPoint({x:shape.x+shape.w,y:shape.y+shape.h})];
+              const xs = corners.map(point=>point.x), ys = corners.map(point=>point.y);
+              shape.x = Math.min(...xs); shape.y = Math.min(...ys);
+              shape.w = Math.max(1,Math.max(...xs)-shape.x); shape.h = Math.max(1,Math.max(...ys)-shape.y);
+            }
+            const rotation = operations.filter(operation=>operation.type==="rotate").reduce((sum,operation)=>sum+(operation.values[0]||0),0);
+            if (rotation && shape.kind !== "freehand" && shape.kind !== "line") shape.rotation = ((shape.rotation || 0) + rotation) % 360;
+          }
+          return shape;
         });
         setShapes(current => [...current, ...imported]); setSelected(imported[0]?.id ?? null);
         setSaveStatus("SVG импортирован: " + imported.length + " объектов");
