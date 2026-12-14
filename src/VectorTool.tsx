@@ -489,14 +489,33 @@ export default function VectorTool() {
     setSelectedNode(null);
   }
   function moveLayer(direction: -1 | 1) {
-    if (selected === null) return;
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    if (!ids.size) return;
     setShapes(items => {
-      const index = items.findIndex(shape => shape.id === selected);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= items.length) return items;
       const next = [...items];
-      [next[index], next[target]] = [next[target], next[index]];
+      if (direction > 0) {
+        for (let i = next.length - 2; i >= 0; i--) {
+          if (ids.has(next[i].id) && !ids.has(next[i + 1].id)) {
+            [next[i], next[i + 1]] = [next[i + 1], next[i]];
+          }
+        }
+      } else {
+        for (let i = 1; i < next.length; i++) {
+          if (ids.has(next[i].id) && !ids.has(next[i - 1].id)) {
+            [next[i], next[i - 1]] = [next[i - 1], next[i]];
+          }
+        }
+      }
       return next;
+    });
+  }
+  function moveSelectionToExtreme(direction: "front" | "back") {
+    const ids = new Set(selectedIds.length > 1 ? selectedIds : selected === null ? [] : [selected]);
+    if (!ids.size) return;
+    setShapes(items => {
+      const selectedItems = items.filter(shape => ids.has(shape.id));
+      const otherItems = items.filter(shape => !ids.has(shape.id));
+      return direction === "front" ? [...otherItems, ...selectedItems] : [...selectedItems, ...otherItems];
     });
   }
   function alignSelected(mode: "left" | "center" | "right" | "top" | "middle" | "bottom") {
@@ -688,8 +707,10 @@ export default function VectorTool() {
       <label className="tool-hint">Стиль линии <select className="tool-select" value={shapes.find(shape => shape.id === selected)?.strokeDash || "solid"} onChange={e => updateSelected({strokeDash:e.target.value as Shape["strokeDash"]})}><option value="solid">Сплошная</option><option value="dashed">Штриховая</option><option value="dotted">Точечная</option></select></label>
       <label className="tool-hint">Окончание <select className="tool-select" value={shapes.find(shape => shape.id === selected)?.lineCap || "round"} onChange={e => updateSelected({lineCap:e.target.value as Shape["lineCap"]})}><option value="butt">Плоское</option><option value="round">Круглое</option><option value="square">Квадратное</option></select></label>
       <label className="tool-hint">Соединение <select className="tool-select" value={shapes.find(shape => shape.id === selected)?.lineJoin || "round"} onChange={e => updateSelected({lineJoin:e.target.value as Shape["lineJoin"]})}><option value="miter">Острое</option><option value="round">Скруглённое</option><option value="bevel">Скошенное</option></select></label>
-      <button className="tool-btn" onClick={() => moveLayer(1)}>На передний слой</button>
-      <button className="tool-btn" onClick={() => moveLayer(-1)}>На задний слой</button>
+      <button className="tool-btn" onClick={() => moveLayer(1)}>На слой вперёд</button>
+      <button className="tool-btn" onClick={() => moveLayer(-1)}>На слой назад</button>
+      <button className="tool-btn" onClick={() => moveSelectionToExtreme("front")}>На самый верх</button>
+      <button className="tool-btn" onClick={() => moveSelectionToExtreme("back")}>На самый низ</button>
       {shapes.find(shape => shape.id === selected)?.kind === "text" && <button className="tool-btn" onClick={editSelectedText}>Изменить текст</button>}
       {shapes.find(shape => shape.id === selected)?.kind === "curve" && <button className="tool-btn" onClick={() => updateSelected({points:[...(shapes.find(shape => shape.id === selected)?.points || [])].reverse()})}>Развернуть кривую</button>}
       {(shapes.find(shape => shape.id === selected)?.kind === "freehand" || shapes.find(shape => shape.id === selected)?.kind === "curve") && <><button className="tool-btn" onClick={addPathNode}>Добавить узел</button><button className="tool-btn danger" onClick={deletePathNode} disabled={!selectedNode || selectedNode.id !== selected || (shapes.find(shape => shape.id === selected)?.points?.length || 0) <= (shapes.find(shape => shape.id === selected)?.closed ? 3 : shapes.find(shape => shape.id === selected)?.kind === "curve" && !shapes.find(shape => shape.id === selected)?.curveNodes ? 4 : 2)}>Удалить выбранный узел</button><button className="tool-btn" disabled={!selectedNode || selectedNode.id !== selected} onClick={()=>selectedNode&&setNodeMode(selectedNode.index,"corner")}>Угловой узел</button><button className="tool-btn" disabled={!selectedNode || selectedNode.id !== selected} onClick={()=>selectedNode&&setNodeMode(selectedNode.index,"smooth")}>Плавный узел</button><button className="tool-btn" onClick={()=>updateSelected({closed:!shapes.find(shape=>shape.id===selected)?.closed})}>{shapes.find(shape=>shape.id===selected)?.closed?"Открыть контур":"Замкнуть контур"}</button></>}
