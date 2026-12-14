@@ -92,3 +92,6 @@
 }
 
 .photo-canvas-shell{position:relative;display:inline-block;max-width:100%;line-height:0}.photo-selection{position:absolute;border:1px dashed #2457ff;background:#2457ff18;box-sizing:border-box;pointer-events:none}
+
+/* UniLayout production guides */
+.layout-guides{position:absolute;inset:0;pointer-events:none;z-index:20}.layout-guide-bleed{position:absolute;inset:18px;border:1px dashed #e58b55;opacity:.85}.layout-guide-margin{position:absolute;inset:42px;border:1px dashed #4f86c6;opacity:.9}@media print{.layout-guides{display:none!important}}
