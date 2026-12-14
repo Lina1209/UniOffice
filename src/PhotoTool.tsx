@@ -722,7 +722,7 @@ export default function PhotoTool() {
     if(!source||!base)return;
     try {
       const blob=await new Promise<Blob>((resolve,reject)=>source.toBlob(value=>value?resolve(value):reject(new Error("Не удалось подготовить изображение.")),"image/png"));
-      await saveBlobToSharedLibrary(blob,(projectTitle||"unioffice-photo")+".png");
+      await saveBlobToSharedLibrary(blob,((base.name||"unioffice-photo").replace(/[^a-zа-яё0-9-_]+/gi,"-"))+".png");
       setSaveStatus("Сводное изображение добавлено в общую библиотеку");
     } catch(error) { window.alert(error instanceof Error?error.message:"Не удалось сохранить изображение в библиотеку."); }
   }
