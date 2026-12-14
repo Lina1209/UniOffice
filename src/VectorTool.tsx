@@ -541,7 +541,7 @@ export default function VectorTool() {
   useEffect(() => {
     if (!storageReady) return;
     const file = consumeAssetForEditor("vector");
-    if (file) { if(/\\.univector\\.json$/i.test(file.name)) openProject(file); else importSvg(file); }
+    if (file) { if(/\.univector\.json$/i.test(file.name)) openProject(file); else importSvg(file); }
   }, [storageReady]);
 
   function exportSvg() {
