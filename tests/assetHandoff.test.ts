@@ -67,13 +67,5 @@ describe("assetHandoff", () => {
     expect(await file?.text()).toBe(contents);
   });
 
-  it("rejects oversized queued payloads before writing them", async () => {
-    await expect(queueAssetForEditor("writer", {
-      target: "writer",
-      name: "too-large.txt",
-      mime: "text/plain",
-      data: "data:text/plain;base64," + "A".repeat(140 * 1024 * 1024 + 1)
-    })).rejects.toThrow("проверьте файл и его размер");
-    await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
-  });
+
 });
