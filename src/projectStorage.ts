@@ -92,3 +92,36 @@ export async function loadLocalProject<T>(key: string): Promise<T | null> {
     db.close();
   }
 }
+/** Atomically reads and removes one record, optionally only when it matches a predicate. */
+export async function takeLocalProject<T>(
+  key: string,
+  predicate: (value: T | null) => boolean = value => value !== null
+): Promise<T | null> {
+  const db = await openProjectDb();
+  try {
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const request = store.get(key);
+      let taken: T | null = null;
+      request.onsuccess = () => {
+        const current = (request.result as T | undefined) ?? null;
+        try {
+          if (predicate(current)) {
+            taken = current;
+            store.delete(key);
+          }
+        } catch (error) {
+          try { tx.abort(); } catch { /* transaction may already be inactive */ }
+          reject(error instanceof Error ? error : new Error("Не удалось проверить запись."));
+        }
+      };
+      request.onerror = () => reject(request.error || new Error("Не удалось прочитать запись для передачи."));
+      tx.oncomplete = () => resolve(taken);
+      tx.onerror = () => reject(tx.error || new Error("Не удалось завершить передачу записи."));
+      tx.onabort = () => reject(tx.error || new Error("Передача записи отменена."));
+    });
+  } finally {
+    db.close();
+  }
+}
