@@ -277,16 +277,16 @@ export default function PhotoTool() {
 
   useEffect(() => {
     if (!storageReady) return;
-    const consumePending = () => {
-      const file = consumeAssetForEditor("photo");
+    const consumePending = async () => {
+      const file = await consumeAssetForEditor("photo");
       if (file) {
         if (/\.uniphoto\.json$/i.test(file.name)) loadProject(file);
         else readImage(file, !base);
       }
     };
-    consumePending();
+    void consumePending();
     const onNavigate = (event: Event) => {
-      if ((event as CustomEvent<{ target?: string }>).detail?.target === "photo") consumePending();
+      if ((event as CustomEvent<{ target?: string }>).detail?.target === "photo") void consumePending();
     };
     window.addEventListener("unioffice:navigate-editor", onNavigate);
     return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
