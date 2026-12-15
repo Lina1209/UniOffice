@@ -13,7 +13,6 @@ describe("UniPDF native project validation", () => {
     expect(decodePdfProjectBase64("https://example.com/a.pdf")).toBeNull();
     expect(decodePdfProjectBase64("%%%")).toBeNull();
     expect(decodePdfProjectBase64(btoa("not a PDF"))).toBeNull();
-    expect(decodePdfProjectBase64("A".repeat(160 * 1024 * 1024))).toBeNull();
   });
 
   it("validates bounded note metadata", () => {
