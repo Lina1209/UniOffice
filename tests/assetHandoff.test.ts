@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff";
 import { loadLocalProject } from "../src/projectStorage";
+import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
 const PENDING_KEY = "unioffice:pending-editor-asset:v1";
 
@@ -61,6 +62,33 @@ describe("assetHandoff", () => {
       target: "pdf",
       name: "broken.pdf"
     });
+  });
+
+  it("moves native projects through the handoff queue for every editor", async () => {
+    const fixtures = [
+      { target: "writer" as const, module: "writer" as const, title: "Документ", project: { format: "uniwriter-project-v1", content: "<p>Текст</p>" } },
+      { target: "pdf" as const, module: "pdf" as const, title: "PDF", project: { format: "unipdf-project-v1", fileName: "document.pdf", page: 1, notes: [], pdfBase64: "JVBERi0=" } },
+      { target: "photo" as const, module: "photo" as const, title: "Фото", project: { format: "uniphoto-project-v1", layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0, width: 64, opacity: 1, visible: true }], strokes: [] } },
+      { target: "vector" as const, module: "vector" as const, title: "Вектор", project: { format: "univector-project-v1", shapes: [] } },
+      { target: "layout" as const, module: "layout" as const, title: "Макет", project: { format: "unilayout-project-v1", pageCount: 1, blocks: [] } }
+    ];
+
+    for (const fixture of fixtures) {
+      const nativeFile = packageAsNativeFile(createInterchangePackage(fixture.module, fixture.title, fixture.project));
+      const bytes = new Uint8Array(await nativeFile.arrayBuffer());
+      const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join("");
+      await queueAssetForEditor(fixture.target, {
+        target: fixture.target,
+        name: nativeFile.name,
+        mime: nativeFile.type,
+        data: "data:application/json;base64," + btoa(binary)
+      });
+
+      const received = await consumeAssetForEditor(fixture.target);
+      expect(received?.name).toBe(nativeFile.name);
+      expect(JSON.parse(await received!.text())).toEqual(fixture.project);
+      await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
+    }
   });
 
   it("supports data URLs with MIME parameters such as charset", async () => {
