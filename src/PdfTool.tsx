@@ -78,7 +78,22 @@ export default function PdfTool() {
     return () => window.clearTimeout(timer);
   }, [storageReady, bytes, fileName, page, notes]);
 
-  useEffect(() => { if (!storageReady) return; const file=consumeAssetForEditor("pdf"); if(file){if(/\.unipdf\.json$/i.test(file.name))void openProjectFile(file);else void load(file);} }, [storageReady]);
+  useEffect(() => {
+    if (!storageReady) return;
+    const consumePending = () => {
+      const file = consumeAssetForEditor("pdf");
+      if (file) {
+        if (/\\.unipdf\\.json$/i.test(file.name)) void openProjectFile(file);
+        else void load(file);
+      }
+    };
+    consumePending();
+    const onNavigate = (event: Event) => {
+      if ((event as CustomEvent<{ target?: string }>).detail?.target === "pdf") consumePending();
+    };
+    window.addEventListener("unioffice:navigate-editor", onNavigate);
+    return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
+  }, [storageReady]);
 
   useEffect(() => {
     let active = true;
