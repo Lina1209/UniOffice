@@ -33,6 +33,37 @@ export async function saveLocalProject(key: string, value: unknown): Promise<voi
   }
 }
 
+/** Atomically reads, transforms and writes one record inside a single IndexedDB transaction. */
+export async function updateLocalProject<T>(
+  key: string,
+  update: (current: T | null) => T
+): Promise<T> {
+  const db = await openProjectDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const request = store.get(key);
+      let nextValue: T;
+      request.onsuccess = () => {
+        try {
+          nextValue = update((request.result as T | undefined) ?? null);
+          store.put(nextValue, key);
+        } catch (error) {
+          try { tx.abort(); } catch { /* transaction may already be inactive */ }
+          reject(error instanceof Error ? error : new Error("Не удалось обновить запись."));
+        }
+      };
+      request.onerror = () => reject(request.error || new Error("Не удалось прочитать запись для обновления."));
+      tx.oncomplete = () => resolve(nextValue!);
+      tx.onerror = () => reject(tx.error || new Error("Не удалось обновить запись."));
+      tx.onabort = () => reject(tx.error || new Error("Обновление записи отменено."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadLocalProject<T>(key: string): Promise<T | null> {
   const db = await openProjectDb();
   try {
