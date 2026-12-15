@@ -21,11 +21,9 @@ export default function SharedAssetLibrary() {
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
   if(!files)return;
-  let projectedTotal=assets.reduce((sum,a)=>sum+a.size,0);
   for(const file of Array.from(files)){
    if(!allowed(file)){setMessage("Формат не поддерживается: "+file.name);continue;}
    if(file.size>MAX_ITEM){setMessage("Файл больше 20 МБ: "+file.name);continue;}
-   if(projectedTotal+file.size>MAX_TOTAL){setMessage("Достигнут лимит библиотеки 100 МБ. Удалите ненужные материалы.");break;}
    try{
     const data=await (file.type==="image/svg+xml" || /\.svg$/i.test(file.name)
      ? file.text().then(source=>{
@@ -52,7 +50,6 @@ export default function SharedAssetLibrary() {
      if(latestTotal+file.size>MAX_TOTAL)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
      return [...latest,newAsset];
     });
-    projectedTotal+=file.size;
     setAssets(updated);
     setMessage("Добавлен материал: "+file.name);
    }catch{setMessage("Не удалось прочитать: "+file.name);}
@@ -69,7 +66,7 @@ export default function SharedAssetLibrary() {
  return <section style={{padding:24,maxWidth:1100,margin:"0 auto"}}>
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
    <div style={{display:"flex",alignItems:"center",gap:10,marginRight:"auto"}}><FolderOpen size={26}/><div><h2 style={{margin:0}}>Общая библиотека материалов</h2><small>Материалы доступны в UniOffice на этом устройстве</small></div></div>
-   <button className="primary-button" onClick={()=>input.current?.click()}><Plus size={16}/> Добавить файлы</button>
+   <button className="primary-button" disabled={!ready} onClick={()=>input.current?.click()}><Plus size={16}/> Добавить файлы</button>
    <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,application/json,.svg,.pdf,.txt,.html,.unioffice.json,.uniwriter.json,.unipdf.json,.uniphoto.json,.univector.json,.unilayout.json" onChange={e=>void importFiles(e.target.files)}/>
   </div>
   <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
