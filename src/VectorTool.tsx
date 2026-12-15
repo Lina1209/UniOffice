@@ -162,7 +162,7 @@ export default function VectorTool() {
     return { format: "univector-project-v1", title: projectTitle, shapes,
       canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
   }
-  async function saveInterchangeToLibrary(){try{await saveInterchangePackageToLibrary("vector",projectTitle,projectData());setSaveStatus("Пакет UniOffice сохранён в библиотеку");}catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
+  async function saveInterchangeToLibrary(){try{const savedName=await saveInterchangePackageToLibrary("vector",projectTitle,projectData());setSaveStatus("Пакет сохранён: "+savedName);}catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
   async function saveProject() { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus("Файл проекта сохранён"); }
   async function saveCurrentProject(){try{await saveLocalProject("univector:current",projectData());setSaveStatus("Сохранено");}catch{setSaveStatus("Ошибка сохранения");}}
   function openProject(file: File) {
