@@ -543,7 +543,7 @@ export default function VectorTool() {
     const consumePending = () => {
       const file = consumeAssetForEditor("vector");
       if (file) {
-        if (/\\.univector\\.json$/i.test(file.name)) openProject(file);
+        if (/\.univector\.json$/i.test(file.name)) openProject(file);
         else importSvg(file);
       }
     };
