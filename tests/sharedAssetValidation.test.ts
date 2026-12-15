@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import {
+  getSharedAssetTotalSize,
+  isValidSharedAssetRecord,
+  MAX_SHARED_ASSET_ITEM_BYTES,
+  MAX_SHARED_ASSET_TOTAL_BYTES
+} from "../src/sharedAssetValidation";
+
+const validAsset = (overrides: Record<string, unknown> = {}) => ({
+  id: "asset-1",
+  name: "image.png",
+  type: "Изображение",
+  mime: "image/png",
+  data: "data:image/png;base64,AAAA",
+  size: 1024,
+  addedAt: "2026-12-15T00:00:00.000Z",
+  ...overrides
+});
+
+describe("shared asset validation", () => {
+  it("accepts a well-formed asset within the per-file limit", () => {
+    expect(isValidSharedAssetRecord(validAsset())).toBe(true);
+  });
+
+  it("rejects invalid or oversized stored sizes and malformed payloads", () => {
+    expect(isValidSharedAssetRecord(validAsset({ size: -1 }))).toBe(false);
+    expect(isValidSharedAssetRecord(validAsset({ size: Number.NaN }))).toBe(false);
+    expect(isValidSharedAssetRecord(validAsset({ size: MAX_SHARED_ASSET_ITEM_BYTES + 1 }))).toBe(false);
+    expect(isValidSharedAssetRecord(validAsset({ data: "" }))).toBe(false);
+    expect(isValidSharedAssetRecord({ ...validAsset(), size: "1024" })).toBe(false);
+  });
+
+  it("counts only valid records toward the shared library quota", () => {
+    const records = [
+      validAsset({ id: "one", size: 1024 }),
+      validAsset({ id: "two", size: 2048 }),
+      validAsset({ id: "tampered", size: -MAX_SHARED_ASSET_TOTAL_BYTES })
+    ];
+    expect(getSharedAssetTotalSize(records)).toBe(3072);
+    expect(getSharedAssetTotalSize(null)).toBe(0);
+  });
+});
