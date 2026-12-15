@@ -5,6 +5,15 @@ import { loadLocalProject } from "../src/projectStorage";
 
 const PENDING_KEY = "unioffice:pending-editor-asset:v1";
 
+class TestFile extends Blob {
+  readonly name: string;
+  readonly lastModified = Date.now();
+  constructor(parts: BlobPart[], name: string, options?: BlobPropertyBag) {
+    super(parts, options);
+    this.name = name;
+  }
+}
+
 function clearDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase("unioffice-projects");
@@ -17,6 +26,7 @@ function clearDatabase(): Promise<void> {
 beforeEach(async () => {
   await clearDatabase();
   vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+  vi.stubGlobal("File", TestFile);
 });
 
 afterEach(() => {
