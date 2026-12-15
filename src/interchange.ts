@@ -90,7 +90,7 @@ export function packageAsNativeFile(bundle: InterchangePackage): File {
     throw new Error("Нельзя создать native-файл из повреждённого пакета UniOffice.");
   }
   const safeTitle = (bundle.title || "project")
-    .replace(/[\\/:*?"<>|]+/g, "-").replace(/\\s+/g, " ").slice(0, 120) || "project";
+    .replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").slice(0, 120) || "project";
   const blob = new Blob([JSON.stringify(bundle.project)], { type: "application/json" });
   return new File([blob], safeTitle + extensions[bundle.sourceModule], { type: "application/json" });
 }
