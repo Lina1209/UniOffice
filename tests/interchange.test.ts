@@ -33,6 +33,25 @@ describe("interchange packages", () => {
     expect(nativeProject).toEqual(project);
   });
 
+  it("revalidates a package before exporting a native file", () => {
+    const corrupted = {
+      format: "unioffice-interchange-v1",
+      version: 1,
+      sourceModule: "vector",
+      title: "Повреждённый",
+      createdAt: new Date().toISOString(),
+      project: { format: "univector-project-v1", shapes: [{ id: "bad" }] }
+    };
+    expect(() => packageAsNativeFile(corrupted as any)).toThrow("повреждённого пакета");
+  });
+
+  it("sanitizes the exported native filename", () => {
+    const bundle = createInterchangePackage("layout", "../Брошюра", {
+      format: "unilayout-project-v1", pageCount: 1, blocks: []
+    });
+    expect(packageAsNativeFile(bundle).name).toBe("..-Брошюра.unilayout.json");
+  });
+
   it("rejects malformed native editor payloads instead of trusting the package header", async () => {
     expect(() => createInterchangePackage("vector", "Ошибка", {
       format: "univector-project-v1",
