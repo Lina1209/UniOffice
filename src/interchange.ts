@@ -101,8 +101,8 @@ export function packageAsNativeFile(bundle: InterchangePackage): File {
   return new File([blob], safeTitle + extensions[bundle.sourceModule], { type: "application/json" });
 }
 
-export async function saveInterchangePackageToLibrary(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): Promise<void> {
+export async function saveInterchangePackageToLibrary(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): Promise<string> {
   const bundle = createInterchangePackage(sourceModule, title, project);
   const safeTitle = (title || "project").replace(/[^a-zа-яё0-9-_]+/gi, "-").slice(0, 100);
-  await saveBlobToSharedLibrary(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }), safeTitle + ".unioffice.json");
+  return saveBlobToSharedLibrary(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }), safeTitle + ".unioffice.json");
 }
