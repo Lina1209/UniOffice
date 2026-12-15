@@ -53,13 +53,16 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
       throw new Error("Повреждены данные передачи файла.");
     }
 
-    const match = item.data.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
+    const match = item.data.match(/^data:([^,]*),([\s\S]*)$/);
     if (!match) throw new Error("Неподдерживаемый формат передаваемого файла.");
 
-    const mime = match[1] || (typeof item.mime === "string" ? item.mime : "") || "application/octet-stream";
+    const metadata = match[1];
+    const isBase64 = /(?:^|;)base64$/i.test(metadata);
+    const declaredMime = metadata.split(";")[0];
+    const mime = declaredMime || (typeof item.mime === "string" ? item.mime : "") || "application/octet-stream";
     let blob: Blob;
-    if (match[2]) {
-      const encoded = match[3];
+    if (isBase64) {
+      const encoded = match[2];
       if (encoded.length > Math.ceil(MAX_HANDOFF_BYTES / 3) * 4 + 8) {
         throw new Error("Файл превышает лимит передачи 100 МБ.");
       }
@@ -71,7 +74,7 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
       for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
       blob = new Blob([bytes], { type: mime });
     } else {
-      const decoded = decodeURIComponent(match[3]);
+      const decoded = decodeURIComponent(match[2]);
       if (new TextEncoder().encode(decoded).byteLength > MAX_HANDOFF_BYTES) {
         throw new Error("Файл превышает лимит передачи 100 МБ.");
       }
