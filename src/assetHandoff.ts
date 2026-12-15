@@ -9,7 +9,9 @@ export type PendingEditorAsset = {
   data: string;
 };
 
-const PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const PENDING_KEY_PREFIX = "unioffice:pending-editor-asset:v2:";
+const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const pendingKeyFor = (target: AssetEditorTarget) => PENDING_KEY_PREFIX + target;
 const MAX_HANDOFF_BYTES = 100 * 1024 * 1024;
 const MAX_HANDOFF_DATA_CHARS = 140 * 1024 * 1024;
 const validTarget = (value: unknown): value is AssetEditorTarget =>
@@ -24,7 +26,7 @@ export async function queueAssetForEditor(target: AssetEditorTarget, asset: Pend
     throw new Error("Не удалось подготовить материал для выбранного редактора: проверьте файл и его размер.");
   }
   try {
-    await saveLocalProject(PENDING_KEY, { ...asset, target });
+    await saveLocalProject(pendingKeyFor(target), { ...asset, target });
   } catch {
     throw new Error("Не удалось подготовить передачу файла. Проверьте свободное место в браузере.");
   }
@@ -39,9 +41,16 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
   let item: Partial<PendingEditorAsset> | null;
   try {
     item = await takeLocalProject<Partial<PendingEditorAsset>>(
-      PENDING_KEY,
+      pendingKeyFor(target),
       value => Boolean(value && value.target === target)
     );
+    // Read a queued item from the previous single-slot format for upgrade compatibility.
+    if (!item) {
+      item = await takeLocalProject<Partial<PendingEditorAsset>>(
+        LEGACY_PENDING_KEY,
+        value => Boolean(value && value.target === target)
+      );
+    }
   } catch {
     return null;
   }
@@ -84,7 +93,7 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
     return new File([blob], item.name, { type: mime });
   } catch {
     // Restore malformed or undecodable data so the user can retry or recover it.
-    try { await saveLocalProject(PENDING_KEY, item); } catch { /* keep the original error path quiet */ }
+    try { await saveLocalProject(pendingKeyFor(target), item); } catch { /* keep the original error path quiet */ }
     return null;
   }
 }
