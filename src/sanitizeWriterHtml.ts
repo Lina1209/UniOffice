@@ -8,17 +8,17 @@ const DROP_WITH_CONTENT = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED
 
 function safeStyle(value: string): string {
   return value
-    .replace(/url\\s*\\([^)]*\\)/gi, "")
-    .replace(/expression\\s*\\([^)]*\\)/gi, "")
+    .replace(/url\s*\([^)]*\)/gi, "")
+    .replace(/expression\s*\([^)]*\)/gi, "")
     .replace(/@import[^;]*/gi, "")
-    .replace(/behavior\\s*:[^;]*/gi, "")
-    .replace(/-moz-binding\\s*:[^;]*/gi, "")
+    .replace(/behavior\s*:[^;]*/gi, "")
+    .replace(/-moz-binding\s*:[^;]*/gi, "")
     .slice(0, 4000);
 }
 
 function safeUrl(value: string, image = false): boolean {
   const url = value.trim();
-  if (image) return /^data:image\\/(png|jpeg|jpg|webp|gif);base64,/i.test(url) || /^https?:\\/\\//i.test(url);
+  if (image) return /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url) || /^https?:\/\//i.test(url);
   return /^(https?:|mailto:|#)/i.test(url);
 }
 
