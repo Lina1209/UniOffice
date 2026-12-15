@@ -25,4 +25,12 @@ describe("UniPhoto embedded image validation", () => {
   it("rejects image payloads exceeding the project source limit", () => {
     expect(isValidPhotoImageSource("data:image/png;base64," + "A".repeat(30 * 1024 * 1024))).toBe(false);
   });
+  it("rejects non-canonical Base64 and active SVG style payloads", () => {
+    const encode = (svg: string) => "data:image/svg+xml;base64," + btoa(svg);
+    expect(isValidPhotoImageSource("data:image/png;base64,AB==")).toBe(false);
+    expect(isValidPhotoImageSource("data:image/svg+xml;base64," + btoa(String.fromCharCode(0xff)))).toBe(false);
+    expect(isValidPhotoImageSource(encode('<svg><rect style="fill:url(https://evil.example/a)"/></svg>'))).toBe(false);
+    expect(isValidPhotoImageSource(encode('<svg><rect style="@import url(https://evil.example/a)"/></svg>'))).toBe(false);
+  });
+
 });
