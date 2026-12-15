@@ -3,11 +3,10 @@ import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from 
 import { loadLocalProject, updateLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
+import { getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
-const MAX_ITEM = 20 * 1024 * 1024;
-const MAX_TOTAL = 100 * 1024 * 1024;
 const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
 
 export default function SharedAssetLibrary() {
@@ -16,14 +15,14 @@ export default function SharedAssetLibrary() {
  const [query,setQuery]=useState("");
  const [message,setMessage]=useState("");
  const input=useRef<HTMLInputElement>(null);
- useEffect(()=>{let live=true;(async()=>{try{const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(a=>a&&typeof a.id==="string"&&typeof a.data==="string"&&typeof a.name==="string"));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
- const total=useMemo(()=>assets.reduce((sum,a)=>sum+a.size,0),[assets]);
+ useEffect(()=>{let live=true;(async()=>{try{const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(isValidSharedAssetRecord));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
+ const total=useMemo(()=>getSharedAssetTotalSize(assets),[assets]);
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
   if(!files)return;
   for(const file of Array.from(files)){
    if(!allowed(file)){setMessage("Формат не поддерживается: "+file.name);continue;}
-   if(file.size>MAX_ITEM){setMessage("Файл больше 20 МБ: "+file.name);continue;}
+   if(file.size>MAX_SHARED_ASSET_ITEM_BYTES){setMessage("Файл больше 20 МБ: "+file.name);continue;}
    try{
     const data=await (file.type==="image/svg+xml" || /\.svg$/i.test(file.name)
      ? file.text().then(source=>{
