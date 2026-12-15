@@ -279,7 +279,7 @@ export default function PhotoTool() {
     const consumePending = () => {
       const file = consumeAssetForEditor("photo");
       if (file) {
-        if (/\\.uniphoto\\.json$/i.test(file.name)) loadProject(file);
+        if (/\.uniphoto\.json$/i.test(file.name)) loadProject(file);
         else readImage(file, !base);
       }
     };
