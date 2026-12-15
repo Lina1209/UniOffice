@@ -83,8 +83,16 @@ export function packageAsNativeFile(bundle: InterchangePackage): File {
     writer: ".uniwriter.json", pdf: ".unipdf.json", photo: ".uniphoto.json",
     vector: ".univector.json", layout: ".unilayout.json"
   };
+  if (!bundle || bundle.format !== "unioffice-interchange-v1" || bundle.version !== 1 ||
+      !Object.prototype.hasOwnProperty.call(extensions, bundle.sourceModule) ||
+      typeof bundle.title !== "string" || bundle.title.length > 180 ||
+      !isValidInterchangeProject(bundle.sourceModule, bundle.project)) {
+    throw new Error("Нельзя создать native-файл из повреждённого пакета UniOffice.");
+  }
+  const safeTitle = (bundle.title || "project")
+    .replace(/[\\/:*?"<>|]+/g, "-").replace(/\\s+/g, " ").slice(0, 120) || "project";
   const blob = new Blob([JSON.stringify(bundle.project)], { type: "application/json" });
-  return new File([blob], (bundle.title || "project") + extensions[bundle.sourceModule], { type: "application/json" });
+  return new File([blob], safeTitle + extensions[bundle.sourceModule], { type: "application/json" });
 }
 
 export async function saveInterchangePackageToLibrary(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): Promise<void> {
