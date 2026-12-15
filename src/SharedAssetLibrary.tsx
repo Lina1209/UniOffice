@@ -52,7 +52,7 @@ export default function SharedAssetLibrary() {
     });
     setAssets(updated);
     setMessage("Добавлен материал: "+file.name);
-   }catch{setMessage("Не удалось прочитать: "+file.name);}
+   }catch(error){setMessage((error instanceof Error?error.message:"Не удалось обработать файл.")+" ("+file.name+")");}
   }
   if(input.current)input.current.value="";
  }
