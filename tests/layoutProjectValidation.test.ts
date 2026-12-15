@@ -26,6 +26,21 @@ describe("UniLayout native project validation", () => {
     })).toBe(false);
   });
 
+  it("rejects blocks outside the declared page count and invalid page counts", () => {
+    expect(isValidLayoutProject({
+      format: "unilayout-project-v1", pageCount: 1, blocks: [{ ...baseBlock, page: 2 }]
+    })).toBe(false);
+    expect(isValidLayoutProject({
+      format: "unilayout-project-v1", pageCount: 0, blocks: [baseBlock]
+    })).toBe(false);
+    expect(isValidLayoutProject({
+      format: "unilayout-project-v1", pageCount: 501, blocks: [baseBlock]
+    })).toBe(false);
+    expect(isValidLayoutProject({
+      format: "unilayout-project-v1", pageCount: 2, blocks: [{ ...baseBlock, page: 2 }]
+    })).toBe(true);
+  });
+
   it("accepts embedded raster images and rejects remote or active image sources", () => {
     const image = { ...baseBlock, type: "image", src: "data:image/png;base64,aGVsbG8=" };
     expect(isValidLayoutProject({
