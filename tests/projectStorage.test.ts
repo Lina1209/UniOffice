@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadLocalProject, saveLocalProject, updateLocalProject } from "../src/projectStorage";
+import { loadLocalProject, saveLocalProject, takeLocalProject, updateLocalProject } from "../src/projectStorage";
 
 function clearDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -32,6 +32,14 @@ describe("projectStorage", () => {
       )
     );
     await expect(loadLocalProject("counter")).resolves.toEqual({ value: 24 });
+  });
+
+  it("atomically takes a record only for the matching consumer", async () => {
+    await saveLocalProject("handoff", { target: "photo", name: "portrait.png" });
+    await expect(takeLocalProject<{ target: string; name: string }>("handoff", value => value?.target === "vector")).resolves.toBeNull();
+    await expect(loadLocalProject("handoff")).resolves.toEqual({ target: "photo", name: "portrait.png" });
+    await expect(takeLocalProject<{ target: string; name: string }>("handoff", value => value?.target === "photo")).resolves.toEqual({ target: "photo", name: "portrait.png" });
+    await expect(loadLocalProject("handoff")).resolves.toBeNull();
   });
 
   it("does not overwrite a record when an update callback fails", async () => {
