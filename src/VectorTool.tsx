@@ -540,8 +540,19 @@ export default function VectorTool() {
 
   useEffect(() => {
     if (!storageReady) return;
-    const file = consumeAssetForEditor("vector");
-    if (file) { if(/\.univector\.json$/i.test(file.name)) openProject(file); else importSvg(file); }
+    const consumePending = () => {
+      const file = consumeAssetForEditor("vector");
+      if (file) {
+        if (/\\.univector\\.json$/i.test(file.name)) openProject(file);
+        else importSvg(file);
+      }
+    };
+    consumePending();
+    const onNavigate = (event: Event) => {
+      if ((event as CustomEvent<{ target?: string }>).detail?.target === "vector") consumePending();
+    };
+    window.addEventListener("unioffice:navigate-editor", onNavigate);
+    return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
   }, [storageReady]);
 
   function exportSvg() {
