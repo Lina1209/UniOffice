@@ -83,7 +83,7 @@ export default function PdfTool() {
     const consumePending = () => {
       const file = consumeAssetForEditor("pdf");
       if (file) {
-        if (/\\.unipdf\\.json$/i.test(file.name)) void openProjectFile(file);
+        if (/\.unipdf\.json$/i.test(file.name)) void openProjectFile(file);
         else void load(file);
       }
     };
