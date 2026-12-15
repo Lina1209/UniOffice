@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
-import { loadLocalProject, saveLocalProject } from "./projectStorage";
+import { loadLocalProject, updateLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
 
@@ -17,7 +17,6 @@ export default function SharedAssetLibrary() {
  const [message,setMessage]=useState("");
  const input=useRef<HTMLInputElement>(null);
  useEffect(()=>{let live=true;(async()=>{try{const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(a=>a&&typeof a.id==="string"&&typeof a.data==="string"&&typeof a.name==="string"));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
- useEffect(()=>{if(!ready)return;const timer=window.setTimeout(()=>{saveLocalProject(KEY,assets).then(()=>setMessage("Библиотека сохранена на этом устройстве.")).catch(()=>setMessage("Не удалось сохранить библиотеку. Освободите место в браузере."));},250);return()=>window.clearTimeout(timer);},[assets,ready]);
  const total=useMemo(()=>assets.reduce((sum,a)=>sum+a.size,0),[assets]);
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
@@ -46,20 +45,27 @@ export default function SharedAssetLibrary() {
         return "data:image/svg+xml;base64,"+btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(root))));
        })
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
+    const newAsset:Asset={id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()};
+    const updated=await updateLocalProject<Asset[]>(KEY,current=>{
+     const latest=Array.isArray(current)?current:[];
+     const latestTotal=latest.reduce((sum,item)=>sum+(Number(item?.size)||0),0);
+     if(latestTotal+file.size>MAX_TOTAL)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
+     return [...latest,newAsset];
+    });
     projectedTotal+=file.size;
-    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
+    setAssets(updated);
     setMessage("Добавлен материал: "+file.name);
    }catch{setMessage("Не удалось прочитать: "+file.name);}
   }
   if(input.current)input.current.value="";
  }
- function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(name?.trim())setAssets(prev=>prev.map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));}
+ async function rename(asset:Asset){const name=window.prompt("Новое название материала:",asset.name);if(!name?.trim())return;try{const updated=await updateLocalProject<Asset[]>(KEY,current=>(Array.isArray(current)?current:[]).map(a=>a.id===asset.id?{...a,name:name.trim().slice(0,180)}:a));setAssets(updated);setMessage("Название материала обновлено.");}catch{setMessage("Не удалось переименовать материал.");}}
  function download(asset:Asset){const a=document.createElement("a");a.href=asset.data;a.download=asset.name;a.click();}
  function openInEditor(target:"photo"|"vector"|"layout",asset:Asset){queueAssetForEditor(target,{target,name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в "+(target==="photo"?"UniPhoto":target==="vector"?"UniVector":"UniLayout")+"…");}
  async function openInterchange(asset:Asset){try{const response=await fetch(asset.data);const file=new File([await response.blob()],asset.name,{type:"application/json"});const bundle=await readInterchangePackage(file);const extensions:Record<string,string>={writer:".uniwriter.json",pdf:".unipdf.json",photo:".uniphoto.json",vector:".univector.json",layout:".unilayout.json"};const nativeData="data:application/json;base64,"+btoa(unescape(encodeURIComponent(JSON.stringify(bundle.project))));queueAssetForEditor(bundle.sourceModule,{target:bundle.sourceModule,name:(bundle.title||"project")+extensions[bundle.sourceModule],mime:"application/json",data:nativeData});setMessage("Открываю пакет «"+bundle.title+"» в "+bundle.sourceModule+"…");}catch(error){setMessage(error instanceof Error?error.message:"Не удалось открыть пакет UniOffice.");}}
  function openInWriter(asset:Asset){queueAssetForEditor("writer",{target:"writer",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniWriter…");}
  function openInPdf(asset:Asset){queueAssetForEditor("pdf",{target:"pdf",name:asset.name,mime:asset.mime,data:asset.data});setMessage("Открываю «"+asset.name+"» в UniPDF…");}
- function remove(asset:Asset){if(window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))setAssets(prev=>prev.filter(a=>a.id!==asset.id));}
+ async function remove(asset:Asset){if(!window.confirm("Удалить материал «"+asset.name+"» из общей библиотеки?"))return;try{const updated=await updateLocalProject<Asset[]>(KEY,current=>(Array.isArray(current)?current:[]).filter(a=>a.id!==asset.id));setAssets(updated);setMessage("Материал удалён.");}catch{setMessage("Не удалось удалить материал.");}}
  return <section style={{padding:24,maxWidth:1100,margin:"0 auto"}}>
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
    <div style={{display:"flex",alignItems:"center",gap:10,marginRight:"auto"}}><FolderOpen size={26}/><div><h2 style={{margin:0}}>Общая библиотека материалов</h2><small>Материалы доступны в UniOffice на этом устройстве</small></div></div>
