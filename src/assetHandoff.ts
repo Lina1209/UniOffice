@@ -53,7 +53,7 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
       throw new Error("Повреждены данные передачи файла.");
     }
 
-    const match = item.data.match(/^data:([^;,]+)?(;base64)?,([\\s\\S]*)$/);
+    const match = item.data.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
     if (!match) throw new Error("Неподдерживаемый формат передаваемого файла.");
 
     const mime = match[1] || (typeof item.mime === "string" ? item.mime : "") || "application/octet-stream";
