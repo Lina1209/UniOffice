@@ -82,6 +82,26 @@ describe("interchange packages", () => {
     }
   });
 
+
+  it("preserves edits when a native project is packaged and returned to the library", async () => {
+    const fixtures = [
+      { module: "writer" as const, title: "Текст", project: { format: "uniwriter-project-v1", content: "<p>Исходный</p>" }, edit: (p: any) => { p.content = "<p>Изменённый текст</p>"; }, expected: (p: any) => p.content },
+      { module: "pdf" as const, title: "Документ", project: { format: "unipdf-project-v1", fileName: "before.pdf", page: 1, notes: [], pdfBase64: "JVBERi0=" }, edit: (p: any) => { p.fileName = "after.pdf"; }, expected: (p: any) => p.fileName },
+      { module: "photo" as const, title: "Фото", project: { format: "uniphoto-project-v1", layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0, width: 64, opacity: 1, visible: true }], strokes: [] }, edit: (p: any) => { p.layers[0].x = 24; }, expected: (p: any) => p.layers[0].x },
+      { module: "vector" as const, title: "Вектор", project: { format: "univector-project-v1", title: "До", shapes: [] }, edit: (p: any) => { p.title = "После"; }, expected: (p: any) => p.title },
+      { module: "layout" as const, title: "Макет", project: { format: "unilayout-project-v1", title: "До", pageCount: 1, blocks: [] }, edit: (p: any) => { p.title = "После"; }, expected: (p: any) => p.title }
+    ];
+
+    for (const fixture of fixtures) {
+      const edited = structuredClone(fixture.project);
+      fixture.edit(edited);
+      const packageFile = packageAsNativeFile(createInterchangePackage(fixture.module, fixture.title, edited));
+      const restored = JSON.parse(await packageFile.text());
+      expect(fixture.expected(restored)).not.toBe(fixture.expected(fixture.project));
+      expect(restored).toEqual(edited);
+    }
+  });
+
   it("revalidates a package before exporting a native file", () => {
     const corrupted = {
       format: "unioffice-interchange-v1",
