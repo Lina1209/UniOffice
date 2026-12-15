@@ -5,6 +5,7 @@ import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
+import { isValidPhotoImageSource } from "./photoProjectValidation";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -102,7 +103,7 @@ export default function PhotoTool() {
         !item.layers.every((layer: any) => layer && typeof layer.id === "string" &&
           (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
           Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
-          (layer.type !== "image" || typeof layer.src === "string")) ||
+          (layer.type !== "image" || isValidPhotoImageSource(layer.src))) ||
         !item.layers.some((layer: any) => layer.type === "image")) return [];
       const ids = new Set<string>(item.layers.map((layer: any) => layer.id));
       return [{
@@ -184,7 +185,7 @@ export default function PhotoTool() {
             saved.layers.length > 0 && saved.layers.every((layer: any) => layer && typeof layer.id === "string" &&
               (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
               Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
-              (layer.type !== "image" || typeof layer.src === "string"))) {
+              (layer.type !== "image" || isValidPhotoImageSource(layer.src)))) {
           const validIds = new Set<string>(saved.layers.map((layer: any) => layer.id));
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
@@ -639,7 +640,7 @@ export default function PhotoTool() {
           layer && typeof layer.id === "string" &&
           (layer.type === "image" || layer.type === "text") &&
           typeof layer.name === "string" &&
-          (layer.type !== "image" || typeof layer.src === "string") &&
+          (layer.type !== "image" || isValidPhotoImageSource(layer.src)) &&
           Number.isFinite(layer.x) && Number.isFinite(layer.y) &&
           Number.isFinite(layer.width) && Number.isFinite(layer.opacity) &&
           typeof layer.visible === "boolean"
