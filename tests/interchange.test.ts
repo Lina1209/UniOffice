@@ -12,7 +12,7 @@ function fileFromText(name: string, value: string): File {
 
 describe("interchange packages", () => {
   it("creates and reads a valid native project package", async () => {
-    const project = { format: "univector-project-v1", shapes: [{ id: "shape-1" }] };
+    const project = { format: "univector-project-v1", shapes: [] };
     const bundle = createInterchangePackage("vector", "Логотип", project);
     const restored = await readInterchangePackage(
       fileFromText("logo.unioffice.json", JSON.stringify(bundle))
@@ -31,6 +31,23 @@ describe("interchange packages", () => {
 
     expect(nativeFile.name).toBe("Брошюра.unilayout.json");
     expect(nativeProject).toEqual(project);
+  });
+
+  it("rejects malformed native editor payloads instead of trusting the package header", async () => {
+    expect(() => createInterchangePackage("vector", "Ошибка", {
+      format: "univector-project-v1",
+      shapes: [{ id: "not-a-number", kind: "rect", x: 0, y: 0, w: 10, h: 10, color: "#000" }]
+    })).toThrow("некорректные данные");
+    expect(() => createInterchangePackage("pdf", "Ошибка", {
+      format: "unipdf-project-v1", fileName: "bad.pdf", page: 1, notes: [], pdfBase64: "bm90IGEgcGRm"
+    })).toThrow("некорректные данные");
+  });
+
+  it("accepts a valid small PDF native payload", () => {
+    const bundle = createInterchangePackage("pdf", "Документ", {
+      format: "unipdf-project-v1", fileName: "document.pdf", page: 1, notes: [], pdfBase64: "JVBERi0="
+    });
+    expect(bundle.sourceModule).toBe("pdf");
   });
 
   it("rejects a package with a mismatched native project format", async () => {
