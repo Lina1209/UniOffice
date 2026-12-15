@@ -62,6 +62,30 @@ describe("interchange packages", () => {
     })).toThrow("некорректные данные");
   });
 
+  it("accepts a photo project that the native Photo editor can reopen", () => {
+    const bundle = createInterchangePackage("photo", "Фото", {
+      format: "uniphoto-project-v1",
+      layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0, width: 64, opacity: 1, visible: true }],
+      strokes: []
+    });
+    expect(bundle.sourceModule).toBe("photo");
+  });
+
+  it("rejects photo packages that the native Photo editor would refuse", () => {
+    const textOnly = {
+      format: "uniphoto-project-v1",
+      layers: [{ id: "text", name: "Текст", type: "text", text: "Привет", x: 0, y: 0, width: 100, opacity: 1, visible: true }],
+      strokes: []
+    };
+    const missingVisibility = {
+      format: "uniphoto-project-v1",
+      layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0, width: 64, opacity: 1 }],
+      strokes: []
+    };
+    expect(() => createInterchangePackage("photo", "Только текст", textOnly)).toThrow("некорректные данные");
+    expect(() => createInterchangePackage("photo", "Без видимости", missingVisibility)).toThrow("некорректные данные");
+  });
+
   it("accepts a valid small PDF native payload", () => {
     const bundle = createInterchangePackage("pdf", "Документ", {
       format: "unipdf-project-v1", fileName: "document.pdf", page: 1, notes: [], pdfBase64: "JVBERi0="
