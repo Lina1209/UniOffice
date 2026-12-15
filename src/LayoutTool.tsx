@@ -119,16 +119,16 @@ export default function LayoutTool(){
  }
  useEffect(() => {
   if (!ready) return;
-  const consumePending = () => {
-   const file = consumeAssetForEditor("layout");
+  const consumePending = async () => {
+   const file = await consumeAssetForEditor("layout");
    if (file) {
     if (/\.unilayout\.json$/i.test(file.name)) openProjectFile(file);
     else importLayeredSvg(file);
    }
   };
-  consumePending();
+  void consumePending();
   const onNavigate = (event: Event) => {
-   if ((event as CustomEvent<{ target?: string }>).detail?.target === "layout") consumePending();
+   if ((event as CustomEvent<{ target?: string }>).detail?.target === "layout") void consumePending();
   };
   window.addEventListener("unioffice:navigate-editor", onNavigate);
   return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
