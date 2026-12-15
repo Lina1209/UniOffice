@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInterchangePackage, readInterchangePackage } from "../src/interchange";
+import { createInterchangePackage, packageAsNativeFile, readInterchangePackage } from "../src/interchange";
 
 function fileFromText(name: string, value: string): File {
   const blob = new Blob([value], { type: "application/json" });
@@ -21,6 +21,16 @@ describe("interchange packages", () => {
     expect(restored.sourceModule).toBe("vector");
     expect(restored.title).toBe("Логотип");
     expect(restored.project).toEqual(project);
+  });
+
+  it("round-trips an interchange package back to its native editor file", async () => {
+    const project = { format: "unilayout-project-v1", title: "Брошюра", pageCount: 2, blocks: [] };
+    const bundle = createInterchangePackage("layout", "Брошюра", project);
+    const nativeFile = packageAsNativeFile(bundle);
+    const nativeProject = JSON.parse(await nativeFile.text());
+
+    expect(nativeFile.name).toBe("Брошюра.unilayout.json");
+    expect(nativeProject).toEqual(project);
   });
 
   it("rejects a package with a mismatched native project format", async () => {
