@@ -4,17 +4,31 @@ const STORE_NAME = "projects";
 function openProjectDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
+    let settled = false;
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
     };
     request.onsuccess = () => {
       const db = request.result;
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
       db.onversionchange = () => db.close();
       resolve(db);
     };
-    request.onerror = () => reject(request.error || new Error("Не удалось открыть хранилище проектов."));
-    request.onblocked = () => reject(new Error("Хранилище занято другой вкладкой. Закройте старую вкладку UniOffice и повторите."));
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error || new Error("Не удалось открыть хранилище проектов."));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Хранилище занято другой вкладкой. Закройте старую вкладку UniOffice и повторите."));
+    };
   });
 }
 
