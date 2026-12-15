@@ -46,10 +46,10 @@ describe("interchange packages", () => {
   });
 
   it("sanitizes the exported native filename", () => {
-    const bundle = createInterchangePackage("layout", "../Брошюра", {
+    const bundle = createInterchangePackage("layout", "../Моя\nБрошюра", {
       format: "unilayout-project-v1", pageCount: 1, blocks: []
     });
-    expect(packageAsNativeFile(bundle).name).toBe("..-Брошюра.unilayout.json");
+    expect(packageAsNativeFile(bundle).name).toBe("..-Моя Брошюра.unilayout.json");
   });
 
   it("rejects malformed native editor payloads instead of trusting the package header", async () => {
