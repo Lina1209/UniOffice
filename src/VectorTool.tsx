@@ -531,16 +531,16 @@ export default function VectorTool() {
 
   useEffect(() => {
     if (!storageReady) return;
-    const consumePending = () => {
-      const file = consumeAssetForEditor("vector");
+    const consumePending = async () => {
+      const file = await consumeAssetForEditor("vector");
       if (file) {
         if (/\.univector\.json$/i.test(file.name)) openProject(file);
         else importSvg(file);
       }
     };
-    consumePending();
+    void consumePending();
     const onNavigate = (event: Event) => {
-      if ((event as CustomEvent<{ target?: string }>).detail?.target === "vector") consumePending();
+      if ((event as CustomEvent<{ target?: string }>).detail?.target === "vector") void consumePending();
     };
     window.addEventListener("unioffice:navigate-editor", onNavigate);
     return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
