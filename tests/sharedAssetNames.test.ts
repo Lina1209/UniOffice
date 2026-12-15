@@ -17,6 +17,16 @@ describe("shared library filenames", () => {
       .toBe("Draft (3)");
   });
 
+  it("keeps long imported names within the library record limit", () => {
+    const longName = "a".repeat(220) + ".unioffice.json";
+    const first = getUniqueSharedAssetName(longName, []);
+    expect(first.length).toBeLessThanOrEqual(180);
+    const second = getUniqueSharedAssetName(longName, [first]);
+    expect(second.length).toBeLessThanOrEqual(180);
+    expect(second).not.toBe(first);
+    expect(second.endsWith(".unioffice.json")).toBe(true);
+  });
+
   it("does not alter a unique filename", () => {
     expect(getUniqueSharedAssetName("final.pdf", ["draft.pdf"])).toBe("final.pdf");
   });
