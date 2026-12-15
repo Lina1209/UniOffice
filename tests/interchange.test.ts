@@ -33,6 +33,55 @@ describe("interchange packages", () => {
     expect(nativeProject).toEqual(project);
   });
 
+  it("round-trips valid native projects for all five editors", async () => {
+    const fixtures = [
+      {
+        module: "writer" as const,
+        title: "Документ",
+        project: { format: "uniwriter-project-v1", content: "<p>Текст</p>", title: "Документ", pageMargin: 20, pageSize: "A4", pageOrientation: "portrait" },
+        extension: ".uniwriter.json"
+      },
+      {
+        module: "pdf" as const,
+        title: "PDF",
+        project: { format: "unipdf-project-v1", fileName: "document.pdf", page: 1, notes: [], pdfBase64: "JVBERi0=" },
+        extension: ".unipdf.json"
+      },
+      {
+        module: "photo" as const,
+        title: "Фото",
+        project: {
+          format: "uniphoto-project-v1",
+          layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0, width: 64, opacity: 1, visible: true }],
+          strokes: []
+        },
+        extension: ".uniphoto.json"
+      },
+      {
+        module: "vector" as const,
+        title: "Вектор",
+        project: { format: "univector-project-v1", title: "Вектор", shapes: [] },
+        extension: ".univector.json"
+      },
+      {
+        module: "layout" as const,
+        title: "Макет",
+        project: { format: "unilayout-project-v1", title: "Макет", pageCount: 1, blocks: [] },
+        extension: ".unilayout.json"
+      }
+    ];
+
+    for (const fixture of fixtures) {
+      const bundle = createInterchangePackage(fixture.module, fixture.title, fixture.project);
+      const restoredBundle = await readInterchangePackage(
+        fileFromText("roundtrip.unioffice.json", JSON.stringify(bundle))
+      );
+      const nativeFile = packageAsNativeFile(restoredBundle);
+      expect(nativeFile.name).toBe(fixture.title + fixture.extension);
+      expect(JSON.parse(await nativeFile.text())).toEqual(fixture.project);
+    }
+  });
+
   it("revalidates a package before exporting a native file", () => {
     const corrupted = {
       format: "unioffice-interchange-v1",
