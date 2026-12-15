@@ -17,10 +17,10 @@ export function queueAssetForEditor(target: AssetEditorTarget, asset: PendingEdi
 export function consumeAssetForEditor(target: AssetEditorTarget): File | null {
   const raw = sessionStorage.getItem(PENDING_KEY);
   if (!raw) return null;
-  sessionStorage.removeItem(PENDING_KEY);
   try {
     const item = JSON.parse(raw) as PendingEditorAsset;
     if (item.target !== target || typeof item.data !== "string" || typeof item.name !== "string") return null;
+    sessionStorage.removeItem(PENDING_KEY);
     const match = item.data.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);
     if (!match) return null;
     const mime = match[1] || item.mime || "application/octet-stream";
