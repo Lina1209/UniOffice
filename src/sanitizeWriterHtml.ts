@@ -7,13 +7,24 @@ const ALLOWED_TAGS = new Set([
 const DROP_WITH_CONTENT = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "FORM", "INPUT", "BUTTON", "TEXTAREA", "SELECT", "OPTION", "SVG", "MATH", "VIDEO", "AUDIO"]);
 
 function safeStyle(value: string): string {
-  return value
-    .replace(/url\s*\([^)]*\)/gi, "")
-    .replace(/expression\s*\([^)]*\)/gi, "")
-    .replace(/@import[^;]*/gi, "")
-    .replace(/behavior\s*:[^;]*/gi, "")
-    .replace(/-moz-binding\s*:[^;]*/gi, "")
-    .slice(0, 4000);
+  const allowed = new Set([
+    "font-family", "font-size", "font-weight", "font-style", "color",
+    "background-color", "text-align", "text-decoration", "text-indent",
+    "line-height", "letter-spacing", "word-spacing", "vertical-align",
+    "white-space", "list-style-type", "margin", "margin-top", "margin-right",
+    "margin-bottom", "margin-left", "padding", "padding-top", "padding-right",
+    "padding-bottom", "padding-left", "border", "border-width", "border-style",
+    "border-color", "border-collapse", "width", "height", "max-width",
+    "min-width", "max-height", "min-height"
+  ]);
+  return value.split(";").map((declaration) => {
+    const separator = declaration.indexOf(":");
+    if (separator < 1) return "";
+    const property = declaration.slice(0, separator).trim().toLowerCase();
+    const content = declaration.slice(separator + 1).trim();
+    if (!allowed.has(property) || !content || /url\s*\(|expression\s*\(|@import|javascript:|vbscript:|behavior\s*:|-moz-binding/i.test(content)) return "";
+    return property + ":" + content.slice(0, 300);
+  }).filter(Boolean).join(";").slice(0, 4000);
 }
 
 function safeUrl(value: string, image = false): boolean {
@@ -51,7 +62,7 @@ export function sanitizeWriterHtml(input: string): string {
           element.removeAttribute(attr.name);
         } else if (name === "src" && (element.tagName !== "IMG" || !safeUrl(attr.value, true))) {
           element.removeAttribute(attr.name);
-        } else if (!["style", "href", "src", "alt", "title", "width", "height", "colspan", "rowspan", "align", "class", "target", "rel"].includes(name)) {
+        } else if (!["style", "href", "src", "alt", "title", "width", "height", "colspan", "rowspan", "align", "target", "rel"].includes(name)) {
           element.removeAttribute(attr.name);
         }
       }
