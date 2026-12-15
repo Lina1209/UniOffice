@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff";
-import { loadLocalProject } from "../src/projectStorage";
+import { loadLocalProject, saveLocalProject } from "../src/projectStorage";
 import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
 const pendingKey = (target: string) => "unioffice:pending-editor-asset:v2:" + target;
@@ -47,7 +47,7 @@ describe("assetHandoff", () => {
     await expect(consumeAssetForEditor("vector")).resolves.toBeNull();
     await expect(loadLocalProject(pendingKey("photo"))).resolves.toMatchObject({ target: "photo" });
     await expect(consumeAssetForEditor("photo")).resolves.toMatchObject({ name: "portrait.png" });
-    await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
+    await expect(loadLocalProject(pendingKey("photo"))).resolves.toBeNull();
   });
 
   it("keeps handoffs for different editors separate when queued before either opens", async () => {
@@ -71,12 +71,9 @@ describe("assetHandoff", () => {
   });
 
   it("can consume an item queued with the previous single-slot format", async () => {
-    await loadLocalProject(LEGACY_PENDING_KEY).then(async () => {
-      const { saveLocalProject } = await import("../src/projectStorage");
-      await saveLocalProject(LEGACY_PENDING_KEY, {
-        target: "writer", name: "legacy.txt", mime: "text/plain",
-        data: "data:text/plain,old"
-      });
+    await saveLocalProject(LEGACY_PENDING_KEY, {
+      target: "writer", name: "legacy.txt", mime: "text/plain",
+      data: "data:text/plain,old"
     });
     const file = await consumeAssetForEditor("writer");
     expect(file?.name).toBe("legacy.txt");
@@ -97,7 +94,7 @@ describe("assetHandoff", () => {
       consumeAssetForEditor("photo")
     ]);
     expect([first, second].filter(Boolean)).toHaveLength(1);
-    expect(await loadLocalProject(PENDING_KEY)).toBeNull();
+    expect(await loadLocalProject(pendingKey("photo"))).toBeNull();
   });
 
   it("restores malformed payloads so they remain available for recovery", async () => {
@@ -109,7 +106,7 @@ describe("assetHandoff", () => {
     });
 
     await expect(consumeAssetForEditor("pdf")).resolves.toBeNull();
-    await expect(loadLocalProject(PENDING_KEY)).resolves.toMatchObject({
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({
       target: "pdf",
       name: "broken.pdf"
     });
@@ -138,7 +135,7 @@ describe("assetHandoff", () => {
       const received = await consumeAssetForEditor(fixture.target);
       expect(received?.name).toBe(nativeFile.name);
       expect(JSON.parse(await received!.text())).toEqual(fixture.project);
-      await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
+      await expect(loadLocalProject(pendingKey(fixture.target))).resolves.toBeNull();
     }
   });
 
