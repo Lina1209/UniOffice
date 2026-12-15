@@ -1091,7 +1091,8 @@ export default function VectorTool() {
 
   const aiSelectedIds = selectedTransformIds();
 
-  return <div className="tool-wrap">\n    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>aiSelectedIds.has(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{
+  return <div className="tool-wrap">
+    <AIAssistant module="vector" context={"Векторный проект: "+projectTitle+"\nОбъектов: "+shapes.length+"\nВыбранные объекты: "+shapes.filter(s=>aiSelectedIds.has(s.id)).map(s=>s.kind+(s.text?": "+s.text:"")).join("; ")} onApply={action=>{
       if(action.type==="add_text_object"&&typeof action.text==="string"){
         const id=Math.max(Date.now(),...shapes.map(shape=>shape.id+1));
         setShapes(current=>[...current,{id,kind:"text",x:80,y:80,w:300,h:70,color,fillColor:"transparent",fillEnabled:false,strokeEnabled:false,text:action.text!,opacity:1,strokeWidth:1}]);
@@ -1132,10 +1133,12 @@ export default function VectorTool() {
       <button className="tool-btn" onClick={()=>void saveCurrentProject()}>Сохранить</button>
       <button className="tool-btn" onClick={()=>void saveProject()}>Сохранить как…</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
       <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект</button>
-      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />\n      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
+      <input ref={projectInput} hidden type="file" accept=".json,application/json" onChange={e => { const file=e.target.files?.[0]; if(file) openProject(file); e.currentTarget.value=""; }} />
+      <input hidden type="file" accept=".svg,image/svg+xml" onChange={e => { const file=e.target.files?.[0]; if(file) importSvg(file); e.currentTarget.value=""; }} id="univector-svg-import" />
       <span className="tool-hint">{saveStatus}</span>
       <button className="tool-btn primary" onClick={add} disabled={tool === "freehand"}>Добавить объект</button>
-      <button className="tool-btn" onClick={() => document.getElementById("univector-svg-import")?.click()}>Импорт SVG</button>\n      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
+      <button className="tool-btn" onClick={() => document.getElementById("univector-svg-import")?.click()}>Импорт SVG</button>
+      <button className="tool-btn" onClick={exportSvg} disabled={!shapes.length}>Экспорт SVG</button>
       <button className="tool-btn" onClick={saveSvgToLibrary} disabled={!shapes.length}>В общую библиотеку</button>
       <button className="tool-btn" onClick={exportPng} disabled={!shapes.length}>Экспорт PNG</button>
       <button className="tool-btn" onClick={() => { setShapes([]); setSelected(null); }}>Очистить</button>
