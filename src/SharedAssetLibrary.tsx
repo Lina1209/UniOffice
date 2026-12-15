@@ -4,6 +4,7 @@ import { loadLocalProject, updateLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
 import { getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
+import { getUniqueSharedAssetName } from "./sharedAssetNames";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
@@ -47,10 +48,12 @@ export default function SharedAssetLibrary() {
      const latest=Array.isArray(current)?current.filter(isValidSharedAssetRecord):[];
      const latestTotal=getSharedAssetTotalSize(latest);
      if(latestTotal+file.size>MAX_SHARED_ASSET_TOTAL_BYTES)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
+     savedName=getUniqueSharedAssetName(file.name,latest.map(item=>item.name));
+     const newAsset:Asset={id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:savedName,type:/\\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()};
      return [...latest,newAsset];
     });
     setAssets(updated);
-    setMessage("Добавлен материал: "+file.name);
+    setMessage("Добавлен материал: "+savedName);
    }catch(error){setMessage((error instanceof Error?error.message:"Не удалось обработать файл.")+" ("+file.name+")");}
   }
   if(input.current)input.current.value="";
@@ -80,7 +83,7 @@ export default function SharedAssetLibrary() {
       {asset.mime.startsWith("image/")?<img src={asset.data} alt="" style={{maxWidth:"100%",maxHeight:"100%",objectFit:"contain"}}/>:asset.mime==="application/pdf"||/\.pdf$/i.test(asset.name)?<FileText size={38}/>:<FileImage size={38}/>}
      </div>
      <strong title={asset.name} style={{display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{asset.name}</strong>
-     <small>{asset.type} · {(asset.size/1024).toFixed(0)} КБ</small>
+     <small>{asset.type} · {(asset.size/1024).toFixed(0)} КБ · {new Date(asset.addedAt).toLocaleString()}</small>
      <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
       <button className="primary-button secondary" onClick={()=>download(asset)}><Download size={14}/> Скачать</button>
       {asset.mime.startsWith("image/")&&<button className="primary-button secondary" onClick={()=>void openInEditor("photo",asset)}>В UniPhoto</button>}
