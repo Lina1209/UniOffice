@@ -44,9 +44,9 @@ export default function SharedAssetLibrary() {
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
     const newAsset:Asset={id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()};
     const updated=await updateLocalProject<Asset[]>(KEY,current=>{
-     const latest=Array.isArray(current)?current:[];
-     const latestTotal=latest.reduce((sum,item)=>sum+(Number(item?.size)||0),0);
-     if(latestTotal+file.size>MAX_TOTAL)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
+     const latest=Array.isArray(current)?current.filter(isValidSharedAssetRecord):[];
+     const latestTotal=getSharedAssetTotalSize(latest);
+     if(latestTotal+file.size>MAX_SHARED_ASSET_TOTAL_BYTES)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
      return [...latest,newAsset];
     });
     setAssets(updated);
