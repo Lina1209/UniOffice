@@ -8,31 +8,42 @@ function openProjectDb(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error || new Error("Не удалось открыть хранилище проектов."));
+    request.onblocked = () => reject(new Error("Хранилище занято другой вкладкой. Закройте старую вкладку UniOffice и повторите."));
   });
 }
 
 export async function saveLocalProject(key: string, value: unknown): Promise<void> {
   const db = await openProjectDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Не удалось сохранить проект."));
-    tx.onabort = () => reject(tx.error || new Error("Сохранение проекта отменено."));
-  });
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Не удалось сохранить проект."));
+      tx.onabort = () => reject(tx.error || new Error("Сохранение проекта отменено."));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function loadLocalProject<T>(key: string): Promise<T | null> {
   const db = await openProjectDb();
-  const value = await new Promise<T | null>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const request = tx.objectStore(STORE_NAME).get(key);
-    request.onsuccess = () => resolve((request.result as T | undefined) ?? null);
-    request.onerror = () => reject(request.error || new Error("Не удалось открыть автосохранение."));
-  });
-  db.close();
-  return value;
+  try {
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const request = tx.objectStore(STORE_NAME).get(key);
+      request.onsuccess = () => resolve((request.result as T | undefined) ?? null);
+      request.onerror = () => reject(request.error || new Error("Не удалось открыть автосохранение."));
+      tx.onabort = () => reject(tx.error || new Error("Чтение хранилища отменено."));
+    });
+  } finally {
+    db.close();
+  }
 }
