@@ -1,48 +1,79 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff";
+import { loadLocalProject } from "../src/projectStorage";
 
-const values = new Map<string, string>();
+const PENDING_KEY = "unioffice:pending-editor-asset:v1";
+
+function clearDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase("unioffice-projects");
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Database deletion was blocked by an open connection."));
+  });
+}
+
+beforeEach(async () => {
+  await clearDatabase();
+  vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+});
 
 afterEach(() => {
-  values.clear();
   vi.unstubAllGlobals();
 });
 
 describe("assetHandoff", () => {
-  it("does not consume a payload intended for another editor", () => {
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key)
-    });
-    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
-    queueAssetForEditor("photo", {
+  it("does not consume a payload intended for another editor", async () => {
+    await queueAssetForEditor("photo", {
       target: "photo",
       name: "portrait.png",
       mime: "image/png",
       data: "data:image/png;base64,aGVsbG8="
     });
 
-    expect(consumeAssetForEditor("vector")).toBeNull();
-    expect(values.size).toBe(1);
-    expect(consumeAssetForEditor("photo")?.name).toBe("portrait.png");
-    expect(values.size).toBe(0);
+    await expect(consumeAssetForEditor("vector")).resolves.toBeNull();
+    await expect(loadLocalProject(PENDING_KEY)).resolves.toMatchObject({ target: "photo" });
+    await expect(consumeAssetForEditor("photo")).resolves.toMatchObject({ name: "portrait.png" });
+    await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
   });
 
-  it("keeps malformed payloads available for recovery", () => {
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key)
-    });
-    values.set("unioffice:pending-editor-asset:v1", JSON.stringify({
+  it("restores malformed payloads so they remain available for recovery", async () => {
+    await queueAssetForEditor("pdf", {
       target: "pdf",
       name: "broken.pdf",
       mime: "application/pdf",
-      data: "not-a-data-url"
-    }));
+      data: "data:not-a-data-url"
+    });
 
-    expect(consumeAssetForEditor("pdf")).toBeNull();
-    expect(values.size).toBe(1);
+    await expect(consumeAssetForEditor("pdf")).resolves.toBeNull();
+    await expect(loadLocalProject(PENDING_KEY)).resolves.toMatchObject({
+      target: "pdf",
+      name: "broken.pdf"
+    });
+  });
+
+  it("transfers files larger than typical session storage quotas", async () => {
+    const contents = "x".repeat(4 * 1024 * 1024);
+    await queueAssetForEditor("writer", {
+      target: "writer",
+      name: "large.txt",
+      mime: "text/plain",
+      data: "data:text/plain;base64," + btoa(contents)
+    });
+
+    const file = await consumeAssetForEditor("writer");
+    expect(file?.size).toBe(4 * 1024 * 1024);
+    expect(await file?.text()).toBe(contents);
+  });
+
+  it("rejects oversized queued payloads before writing them", async () => {
+    await expect(queueAssetForEditor("writer", {
+      target: "writer",
+      name: "too-large.txt",
+      mime: "text/plain",
+      data: "data:text/plain;base64," + "A".repeat(140 * 1024 * 1024 + 1)
+    })).rejects.toThrow("проверьте файл и его размер");
+    await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
   });
 });
