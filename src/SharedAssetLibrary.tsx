@@ -8,7 +8,7 @@ type Asset = { id:string; name:string; type:string; mime:string; data:string; si
 const KEY = "unioffice:shared-assets:v1";
 const MAX_ITEM = 20 * 1024 * 1024;
 const MAX_TOTAL = 100 * 1024 * 1024;
-const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json)$/i.test(file.name);
+const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
 
 export default function SharedAssetLibrary() {
  const [assets,setAssets]=useState<Asset[]>([]);
@@ -47,7 +47,7 @@ export default function SharedAssetLibrary() {
        })
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
     projectedTotal+=file.size;
-    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.unioffice\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
+    setAssets(prev=>[...prev,{id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:file.name,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()}]);
     setMessage("Добавлен материал: "+file.name);
    }catch{setMessage("Не удалось прочитать: "+file.name);}
   }
@@ -64,7 +64,7 @@ export default function SharedAssetLibrary() {
   <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:16}}>
    <div style={{display:"flex",alignItems:"center",gap:10,marginRight:"auto"}}><FolderOpen size={26}/><div><h2 style={{margin:0}}>Общая библиотека материалов</h2><small>Материалы доступны в UniOffice на этом устройстве</small></div></div>
    <button className="primary-button" onClick={()=>input.current?.click()}><Plus size={16}/> Добавить файлы</button>
-   <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,application/json,.svg,.pdf,.txt,.html,.unioffice.json" onChange={e=>void importFiles(e.target.files)}/>
+   <input ref={input} hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,text/plain,text/html,application/json,.svg,.pdf,.txt,.html,.unioffice.json,.uniwriter.json,.unipdf.json,.uniphoto.json,.univector.json,.unilayout.json" onChange={e=>void importFiles(e.target.files)}/>
   </div>
   <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
    <label style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:220,border:"1px solid var(--border,#d8deea)",borderRadius:10,padding:"9px 12px"}}><Search size={17}/><input aria-label="Поиск материалов" placeholder="Поиск по названию…" value={query} onChange={e=>setQuery(e.target.value)} style={{border:0,outline:0,background:"transparent",width:"100%"}}/></label>
@@ -85,6 +85,11 @@ export default function SharedAssetLibrary() {
       {(/\.pdf$/i.test(asset.name)||asset.mime==="application/pdf")&&<button className="primary-button secondary" onClick={()=>openInPdf(asset)}>В UniPDF</button>}
       {(asset.mime.startsWith("image/")||/\.(html?|txt)$/i.test(asset.name)||asset.mime==="text/html"||asset.mime==="text/plain")&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>В UniWriter</button>}
       {asset.name.toLowerCase().endsWith(".unioffice.json")&&<button className="primary-button secondary" onClick={()=>void openInterchange(asset)}>Открыть пакет</button>}
+      {/\.uniwriter\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>openInWriter(asset)}>Открыть проект UniWriter</button>}
+      {/\.unipdf\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>openInPdf(asset)}>Открыть проект UniPDF</button>}
+      {/\.uniphoto\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>openInEditor("photo",asset)}>Открыть проект UniPhoto</button>}
+      {/\.univector\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>Открыть проект UniVector</button>}
+      {/\.unilayout\.json$/i.test(asset.name)&&<button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>Открыть проект UniLayout</button>}
       {(/\.svg$/i.test(asset.name)||asset.mime==="image/svg+xml")&&<><button className="primary-button secondary" onClick={()=>openInEditor("vector",asset)}>В UniVector</button><button className="primary-button secondary" onClick={()=>openInEditor("layout",asset)}>В UniLayout</button></>}
       <button className="primary-button secondary" onClick={()=>rename(asset)}>Переименовать</button>
       <button className="primary-button secondary" aria-label={"Удалить "+asset.name} onClick={()=>remove(asset)}><Trash2 size={14}/></button>
