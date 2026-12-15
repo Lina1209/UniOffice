@@ -49,6 +49,22 @@ describe("assetHandoff", () => {
     await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
   });
 
+  it("allows only one of two simultaneous consumers to take a queued file", async () => {
+    await queueAssetForEditor("photo", {
+      target: "photo",
+      name: "single.png",
+      mime: "image/png",
+      data: "data:image/png;base64,aGVsbG8="
+    });
+
+    const [first, second] = await Promise.all([
+      consumeAssetForEditor("photo"),
+      consumeAssetForEditor("photo")
+    ]);
+    expect([first, second].filter(Boolean)).toHaveLength(1);
+    expect(await loadLocalProject(PENDING_KEY)).toBeNull();
+  });
+
   it("restores malformed payloads so they remain available for recovery", async () => {
     await queueAssetForEditor("pdf", {
       target: "pdf",
