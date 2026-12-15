@@ -1,4 +1,8 @@
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
+import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
+import { isValidVectorProject } from "./vectorProjectValidation";
+import { isValidLayoutProject } from "./layoutProjectValidation";
+import { isValidPhotoImageSource } from "./photoProjectValidation";
 
 export type InterchangeModule = "writer" | "pdf" | "photo" | "vector" | "layout";
 export type InterchangePackage = {
@@ -18,9 +22,46 @@ const formats: Record<InterchangeModule, string> = {
   layout: "unilayout-project-v1"
 };
 
+export function isValidInterchangeProject(sourceModule: InterchangeModule, value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const project = value as Record<string, any>;
+  if (project.format !== formats[sourceModule]) return false;
+  if (sourceModule === "writer") {
+    return typeof project.content === "string" && project.content.length <= 20_000_000 &&
+      (project.title === undefined || typeof project.title === "string" && project.title.length <= 180);
+  }
+  if (sourceModule === "pdf") {
+    return decodePdfProjectBase64(project.pdfBase64) !== null &&
+      typeof project.fileName === "string" && project.fileName.length <= 200 &&
+      Number.isSafeInteger(project.page) && project.page > 0 &&
+      isValidPdfProjectNotes(project.notes);
+  }
+  if (sourceModule === "vector") return isValidVectorProject(project);
+  if (sourceModule === "layout") return isValidLayoutProject(project);
+  if (!Array.isArray(project.layers) || project.layers.length > 10000 ||
+      !Array.isArray(project.strokes) || project.strokes.length > 10000) return false;
+  const layerIds = new Set<string>();
+  for (const layer of project.layers) {
+    if (!layer || typeof layer !== "object" || typeof layer.id !== "string" ||
+        layer.id.length > 200 || layerIds.has(layer.id) ||
+        typeof layer.name !== "string" || layer.name.length > 500 ||
+        (layer.type !== "image" && layer.type !== "text") ||
+        ![layer.x, layer.y, layer.width, layer.opacity].every(Number.isFinite) ||
+        layer.width <= 0 || layer.width > 20000 || layer.opacity < 0 || layer.opacity > 1) return false;
+    layerIds.add(layer.id);
+    if (layer.type === "image" && !isValidPhotoImageSource(layer.src)) return false;
+    if (layer.type === "text" && (typeof layer.text !== "string" || layer.text.length > 100000)) return false;
+  }
+  return project.strokes.every((stroke: any) => stroke && typeof stroke.id === "string" &&
+    stroke.id.length <= 200 && (stroke.mode === "brush" || stroke.mode === "eraser") &&
+    Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
+    stroke.points.every((point: any) => point && Number.isFinite(point.x) && Number.isFinite(point.y)) &&
+    Number.isFinite(stroke.size) && stroke.size > 0 && stroke.size <= 500);
+}
+
 export function createInterchangePackage(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): InterchangePackage {
-  if (!project || typeof project !== "object" || project.format !== formats[sourceModule]) {
-    throw new Error("Проект не соответствует формату выбранного редактора.");
+  if (!isValidInterchangeProject(sourceModule, project)) {
+    throw new Error("Проект не соответствует формату или содержит некорректные данные.");
   }
   return { format: "unioffice-interchange-v1", version: 1, sourceModule, title: title.slice(0, 180) || "Проект UniOffice", createdAt: new Date().toISOString(), project };
 }
@@ -30,8 +71,8 @@ export async function readInterchangePackage(file: File): Promise<InterchangePac
   const value = JSON.parse(await file.text());
   if (value?.format !== "unioffice-interchange-v1" || value.version !== 1 ||
       !["writer", "pdf", "photo", "vector", "layout"].includes(value.sourceModule) ||
-      typeof value.title !== "string" || !value.project || typeof value.project !== "object" ||
-      value.project.format !== formats[value.sourceModule as InterchangeModule]) {
+      typeof value.title !== "string" || value.title.length > 180 ||
+      !isValidInterchangeProject(value.sourceModule as InterchangeModule, value.project)) {
     throw new Error("Файл не является корректным пакетом обмена UniOffice.");
   }
   return value as InterchangePackage;
