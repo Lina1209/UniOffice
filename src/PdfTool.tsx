@@ -164,7 +164,7 @@ export default function PdfTool() {
   }
 
   async function saveCurrentProject() { if(!bytes)return; try { await saveLocalProject("unipdf:current",{format:"unipdf-project-v1",bytes:bytes.slice(),fileName,page,notes,updatedAt:new Date().toISOString()});setSaveStatus("Сохранено"); } catch { setSaveStatus("Ошибка сохранения"); } }
-  async function saveInterchangeToLibrary() { if(!bytes)return; try { let binary=""; for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); await saveInterchangePackageToLibrary("pdf",fileName,{format:"unipdf-project-v1",fileName,page,notes,pdfBase64:btoa(binary)});setNote("Пакет UniOffice сохранён в библиотеку."); } catch(error){setNote(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");} }
+  async function saveInterchangeToLibrary() { if(!bytes)return; try { let binary=""; for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); const savedName=await saveInterchangePackageToLibrary("pdf",fileName,{format:"unipdf-project-v1",fileName,page,notes,pdfBase64:btoa(binary)});setNote("Пакет сохранён: "+savedName+"."); } catch(error){setNote(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");} }
   async function saveProjectFile() {
     if (!bytes) return;
     let binary = "";
