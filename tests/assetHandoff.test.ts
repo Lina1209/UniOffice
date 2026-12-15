@@ -63,6 +63,31 @@ describe("assetHandoff", () => {
     });
   });
 
+  it("supports data URLs with MIME parameters such as charset", async () => {
+    await queueAssetForEditor("writer", {
+      target: "writer",
+      name: "hello.txt",
+      mime: "text/plain",
+      data: "data:text/plain;charset=utf-8;base64,aGVsbG8="
+    });
+
+    const file = await consumeAssetForEditor("writer");
+    expect(file?.type).toBe("text/plain");
+    expect(await file?.text()).toBe("hello");
+  });
+
+  it("decodes percent-encoded text data URLs", async () => {
+    await queueAssetForEditor("writer", {
+      target: "writer",
+      name: "Привет.txt",
+      mime: "text/plain",
+      data: "data:text/plain;charset=utf-8,%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82"
+    });
+
+    const file = await consumeAssetForEditor("writer");
+    expect(await file?.text()).toBe("Привет");
+  });
+
   it("transfers files larger than typical session storage quotas", async () => {
     const contents = "x".repeat(4 * 1024 * 1024);
     await queueAssetForEditor("writer", {
