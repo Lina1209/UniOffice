@@ -121,7 +121,7 @@ export default function LayoutTool(){
   const consumePending = () => {
    const file = consumeAssetForEditor("layout");
    if (file) {
-    if (/\\.unilayout\\.json$/i.test(file.name)) openProjectFile(file);
+    if (/\.unilayout\.json$/i.test(file.name)) openProjectFile(file);
     else importLayeredSvg(file);
    }
   };
