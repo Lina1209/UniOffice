@@ -1,9 +1,6 @@
 import { isValidPhotoImageSource } from "./photoProjectValidation";
 
-export function isValidLayoutProject(value: unknown): value is {
-  format: "unilayout-project-v1";
-  blocks: Array<Record<string, unknown>>;
-} {
+export function isValidLayoutProject(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const project = value as Record<string, unknown>;
   if (project.format !== "unilayout-project-v1" || !Array.isArray(project.blocks) ||
