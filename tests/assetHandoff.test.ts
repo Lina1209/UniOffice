@@ -4,7 +4,8 @@ import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff"
 import { loadLocalProject } from "../src/projectStorage";
 import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
-const PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const pendingKey = (target: string) => "unioffice:pending-editor-asset:v2:" + target;
+const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
 
 class TestFile extends Blob {
   readonly name: string;
@@ -44,9 +45,43 @@ describe("assetHandoff", () => {
     });
 
     await expect(consumeAssetForEditor("vector")).resolves.toBeNull();
-    await expect(loadLocalProject(PENDING_KEY)).resolves.toMatchObject({ target: "photo" });
+    await expect(loadLocalProject(pendingKey("photo"))).resolves.toMatchObject({ target: "photo" });
     await expect(consumeAssetForEditor("photo")).resolves.toMatchObject({ name: "portrait.png" });
     await expect(loadLocalProject(PENDING_KEY)).resolves.toBeNull();
+  });
+
+  it("keeps handoffs for different editors separate when queued before either opens", async () => {
+    await queueAssetForEditor("photo", {
+      target: "photo", name: "portrait.png", mime: "image/png",
+      data: "data:image/png;base64,aGVsbG8="
+    });
+    await queueAssetForEditor("vector", {
+      target: "vector", name: "logo.svg", mime: "image/svg+xml",
+      data: "data:image/svg+xml;base64,PHN2Zy8+"
+    });
+
+    const [photo, vector] = await Promise.all([
+      consumeAssetForEditor("photo"),
+      consumeAssetForEditor("vector")
+    ]);
+    expect(photo?.name).toBe("portrait.png");
+    expect(vector?.name).toBe("logo.svg");
+    expect(await loadLocalProject(pendingKey("photo"))).toBeNull();
+    expect(await loadLocalProject(pendingKey("vector"))).toBeNull();
+  });
+
+  it("can consume an item queued with the previous single-slot format", async () => {
+    await loadLocalProject(LEGACY_PENDING_KEY).then(async () => {
+      const { saveLocalProject } = await import("../src/projectStorage");
+      await saveLocalProject(LEGACY_PENDING_KEY, {
+        target: "writer", name: "legacy.txt", mime: "text/plain",
+        data: "data:text/plain,old"
+      });
+    });
+    const file = await consumeAssetForEditor("writer");
+    expect(file?.name).toBe("legacy.txt");
+    expect(await file?.text()).toBe("old");
+    expect(await loadLocalProject(LEGACY_PENDING_KEY)).toBeNull();
   });
 
   it("allows only one of two simultaneous consumers to take a queued file", async () => {
