@@ -6,6 +6,7 @@ import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
+import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -54,7 +55,7 @@ export default function PdfTool() {
       try {
         const saved = await loadLocalProject<any>("unipdf:current");
         if (cancelled) return;
-        if (saved?.format === "unipdf-project-v1" && saved.bytes instanceof Uint8Array && Array.isArray(saved.notes) && Number.isInteger(saved.page) && saved.page > 0) {
+        if (saved?.format === "unipdf-project-v1" && saved.bytes instanceof Uint8Array && saved.bytes.length >= 5 && saved.bytes.length <= 120 * 1024 * 1024 && new TextDecoder().decode(saved.bytes.slice(0, 5)) === "%PDF-" && isValidPdfProjectNotes(saved.notes) && Number.isInteger(saved.page) && saved.page > 0) {
           const doc = await (pdfjs as any).getDocument({ data: saved.bytes.slice() }).promise;
           if (cancelled) return;
           setBytes(saved.bytes); setFileName(typeof saved.fileName === "string" ? saved.fileName : "document.pdf");
@@ -177,10 +178,9 @@ export default function PdfTool() {
     if (file.size > 150 * 1024 * 1024) { setNote("Файл проекта превышает 150 МБ."); return; }
     try {
       const project = JSON.parse(await file.text());
-      if (project?.format !== "unipdf-project-v1" || typeof project.pdfBase64 !== "string" || !Array.isArray(project.notes)) throw new Error("Неподдерживаемый формат проекта UniPDF.");
-      const binary = atob(project.pdfBase64);
-      const restored = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) restored[i] = binary.charCodeAt(i);
+      if (project?.format !== "unipdf-project-v1" || !isValidPdfProjectNotes(project.notes)) throw new Error("Неподдерживаемый формат проекта UniPDF.");
+      const restored = decodePdfProjectBase64(project.pdfBase64);
+      if (!restored) throw new Error("Повреждённые или слишком большие данные PDF.");
       const doc = await (pdfjs as any).getDocument({ data: restored.slice() }).promise;
       const validNotes = project.notes.filter((n: any) => n && typeof n.id === "string" && Number.isInteger(n.page) && n.page > 0 && n.page <= doc.numPages && typeof n.text === "string" && typeof n.createdAt === "string");
       setBytes(restored); setFileName(typeof project.fileName === "string" ? project.fileName : "document.pdf");
