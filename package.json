@@ -24,7 +24,7 @@
     "@types/react-dom": "^19.0.0",
     "typescript": "latest",
     "vite": "latest",
-    "fake-indexeddb": "latest",
-    "vitest": "latest"
+    "fake-indexeddb": "^6.2.4",
+    "vitest": "^3.2.4"
   }
 }
