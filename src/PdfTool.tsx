@@ -81,16 +81,16 @@ export default function PdfTool() {
 
   useEffect(() => {
     if (!storageReady) return;
-    const consumePending = () => {
-      const file = consumeAssetForEditor("pdf");
+    const consumePending = async () => {
+      const file = await consumeAssetForEditor("pdf");
       if (file) {
         if (/\.unipdf\.json$/i.test(file.name)) void openProjectFile(file);
         else void load(file);
       }
     };
-    consumePending();
+    void consumePending();
     const onNavigate = (event: Event) => {
-      if ((event as CustomEvent<{ target?: string }>).detail?.target === "pdf") consumePending();
+      if ((event as CustomEvent<{ target?: string }>).detail?.target === "pdf") void consumePending();
     };
     window.addEventListener("unioffice:navigate-editor", onNavigate);
     return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
