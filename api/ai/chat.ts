@@ -1,9 +1,10 @@
-type Provider = "deepseek" | "claude" | "google";
+type Provider = "deepseek" | "claude" | "google" | "ollama";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 const MODELS: Record<Provider,string> = {
   deepseek: "deepseek-flash",
   claude: "claude-sonnet-5-5",
-  google: "gemini-3.8-flash"
+  google: "gemini-3.8-flash",
+  ollama: process.env.OLLAMA_MODEL || "llama3.2"
 };
 const ALLOWED: Record<string,string[]> = {
   writer: ["replace_document_text"],
@@ -49,7 +50,7 @@ export default async function handler(req: any, res: any) {
     const message = String(body.message || "").slice(0,12000);
     const context = String(body.context || "").slice(0,24000);
     const history = Array.isArray(body.history) ? body.history.slice(-8).map((m:any)=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,4000)})) : [];
-    if (!["deepseek","claude","google"].includes(provider) || !ALLOWED[module] || !message.trim()) return res.status(400).json({error:"Проверьте модуль, провайдера и сообщение."});
+    if (!["deepseek","claude","google","ollama"].includes(provider) || !ALLOWED[module] || !message.trim()) return res.status(400).json({error:"Проверьте модуль, провайдера и сообщение."});
     const system = systemPrompt(module,context);
     let raw = "";
     if (provider === "deepseek") {
@@ -64,6 +65,36 @@ export default async function handler(req: any, res: any) {
       const upstream=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json"},body:JSON.stringify({model:MODELS.claude,max_tokens:3000,system,messages:[...history,{role:"user",content:message}]})});
       const data:any=await upstream.json();if(!upstream.ok)return res.status(upstream.status).json({error:data?.error?.message||"Ошибка Claude API."});
       raw=(data.content||[]).filter((x:any)=>x.type==="text").map((x:any)=>x.text).join("\n");
+    } else if (provider === "ollama") {
+      const configuredBase = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
+      let baseUrl: URL;
+      try {
+        baseUrl = new URL(configuredBase);
+        if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) throw new Error("invalid");
+      } catch {
+        return res.status(503).json({error:"Неверно настроен OLLAMA_BASE_URL. Укажите адрес доступного сервера Ollama."});
+      }
+      const endpoint = new URL("/api/chat", baseUrl).toString();
+      let upstream: Response;
+      try {
+        upstream = await fetch(endpoint, {
+          method:"POST",
+          headers:{"content-type":"application/json"},
+          signal:AbortSignal.timeout(90000),
+          body:JSON.stringify({
+            model:MODELS.ollama,
+            stream:false,
+            format:"json",
+            messages:[{role:"system",content:system},...history,{role:"user",content:message}],
+            options:{temperature:0.35}
+          })
+        });
+      } catch {
+        return res.status(502).json({error:"Не удалось подключиться к Ollama. Проверьте, что сервер доступен из Vercel и запущен."});
+      }
+      const data:any=await upstream.json().catch(()=>({}));
+      if(!upstream.ok)return res.status(upstream.status).json({error:data?.error||"Ошибка сервера Ollama."});
+      raw=data.message?.content||"";
     } else {
       const key=process.env.GOOGLE_AI_API_KEY;
       if(!key)return res.status(503).json({error:"На сервере не настроен GOOGLE_AI_API_KEY."});
