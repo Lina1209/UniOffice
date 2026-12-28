@@ -176,6 +176,21 @@ describe("interchange packages", () => {
     ).rejects.toThrow("Файл не является корректным пакетом обмена UniOffice.");
   });
 
+  it("reports malformed JSON with a clear package error", async () => {
+    await expect(readInterchangePackage(fileFromText("broken.unioffice.json", "{ invalid json")))
+      .rejects.toThrow("Пакет UniOffice повреждён");
+  });
+
+  it("reports file read failures without exposing parser errors", async () => {
+    const unreadable = {
+      name: "unreadable.unioffice.json",
+      size: 10,
+      text: async () => { throw new DOMException("Read failed", "NotReadableError"); }
+    } as File;
+    await expect(readInterchangePackage(unreadable))
+      .rejects.toThrow("Не удалось прочитать пакет UniOffice");
+  });
+
   it("rejects oversized packages before parsing", async () => {
     const oversized = {
       name: "large.unioffice.json",
