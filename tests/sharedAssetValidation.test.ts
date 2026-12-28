@@ -34,6 +34,33 @@ describe("shared asset validation", () => {
     expect(isValidSharedAssetRecord({ ...validAsset(), size: "1024" })).toBe(false);
   });
 
+  it("accepts MIME parameters produced by FileReader data URLs", () => {
+    const html = validAsset({
+      name: "document.html",
+      type: "Текст",
+      mime: "text/html;charset=utf-8",
+      data: "data:text/html;charset=utf-8;base64," + btoa("<p>Текст</p>"),
+      size: new TextEncoder().encode("<p>Текст</p>").length
+    });
+    expect(isValidSharedAssetRecord(html)).toBe(true);
+
+    const svg = validAsset({
+      name: "art.svg",
+      type: "Изображение",
+      mime: "image/svg+xml;charset=utf-8",
+      data: "data:image/svg+xml;charset=utf-8;base64," + btoa("<svg/>"),
+      size: new TextEncoder().encode("<svg/>").length
+    });
+    expect(isValidSharedAssetRecord(svg)).toBe(true);
+  });
+
+  it("rejects data URL MIME metadata that does not match the stored MIME", () => {
+    expect(isValidSharedAssetRecord(validAsset({
+      mime: "text/html;charset=utf-8",
+      data: "data:text/html;base64," + btoa("x")
+    }))).toBe(false);
+  });
+
   it("counts only valid records toward the shared library quota", () => {
     const records = [
       validAsset({ id: "one", size: 1024 }),
