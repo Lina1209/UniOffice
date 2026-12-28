@@ -1,5 +1,12 @@
 const MAX_PDF_PROJECT_BYTES = 120 * 1024 * 1024;
 
+// Base64 expands the PDF by roughly one third; leave room for JSON metadata.
+export const MAX_PDF_PROJECT_FILE_SIZE = Math.ceil(MAX_PDF_PROJECT_BYTES / 3) * 4 + 10 * 1024 * 1024;
+
+export function isPdfProjectFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size > 0 && size <= MAX_PDF_PROJECT_FILE_SIZE;
+}
+
 export function decodePdfProjectBase64(value: unknown): Uint8Array | null {
   if (typeof value !== "string" || value.length === 0 ||
       value.length > Math.ceil(MAX_PDF_PROJECT_BYTES / 3) * 4 ||
