@@ -8,7 +8,7 @@ import { getUniqueSharedAssetName } from "./sharedAssetNames";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
-const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
+const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type.split(";")[0].trim().toLowerCase()) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
 
 export default function SharedAssetLibrary() {
  const [assets,setAssets]=useState<Asset[]>([]);
