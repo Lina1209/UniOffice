@@ -34,6 +34,55 @@ describe("AI chat API safeguards", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed JSON without reaching the limiter or provider", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await handler({
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.111" },
+      body: "{invalid json"
+    }, response);
+
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({error:"Некорректный JSON в запросе."});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized raw JSON body before parsing", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await handler({
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.112" },
+      body: JSON.stringify({provider:"deepseek",module:"writer",message:"x".repeat(70_000)})
+    }, response);
+
+    expect(response.status).toHaveBeenCalledWith(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not spend the shared limiter quota on invalid request fields", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn();
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubGlobal("fetch", fetchMock);
+
+    await handler({
+      method: "POST",
+      headers: {"x-real-ip":"198.51.100.113"},
+      body: {provider:"unknown",module:"writer",message:"Проверка"}
+    }, response);
+
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("returns a gateway timeout when an AI provider times out", async () => {
     const response = responseMock();
     vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
