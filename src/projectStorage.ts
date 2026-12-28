@@ -4,7 +4,16 @@ const STORE_NAME = "projects";
 // Preserve invocation order for writes to the same project in this tab. IndexedDB
 // serializes transactions, but opening several connections asynchronously first
 // can otherwise allow an older debounced autosave to be queued after a newer one.
-const pendingSaves = new Map<string, Promise<void>>();
+const pendingWrites = new Map<string, Promise<unknown>>();
+
+function enqueueProjectWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const previous = pendingWrites.get(key) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(operation);
+  pendingWrites.set(key, current);
+  const cleanup = () => { if (pendingWrites.get(key) === current) pendingWrites.delete(key); };
+  void current.then(cleanup, cleanup);
+  return current;
+}
 
 function openProjectDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -53,14 +62,7 @@ async function writeLocalProject(key: string, value: unknown): Promise<void> {
 }
 
 export function saveLocalProject(key: string, value: unknown): Promise<void> {
-  const previous = pendingSaves.get(key) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(() => writeLocalProject(key, value));
-  pendingSaves.set(key, current);
-  void current.then(
-    () => { if (pendingSaves.get(key) === current) pendingSaves.delete(key); },
-    () => { if (pendingSaves.get(key) === current) pendingSaves.delete(key); }
-  );
-  return current;
+  return enqueueProjectWrite(key, () => writeLocalProject(key, value));
 }
 
 /** Atomically reads, transforms and writes one record inside a single IndexedDB transaction. */
@@ -68,9 +70,10 @@ export async function updateLocalProject<T>(
   key: string,
   update: (current: T | null) => T
 ): Promise<T> {
-  const db = await openProjectDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
+  return enqueueProjectWrite(key, async () => {
+    const db = await openProjectDb();
+    try {
+      return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
       const request = store.get(key);
@@ -88,16 +91,18 @@ export async function updateLocalProject<T>(
       tx.oncomplete = () => resolve(nextValue!);
       tx.onerror = () => reject(tx.error || new Error("Не удалось обновить запись."));
       tx.onabort = () => reject(tx.error || new Error("Обновление записи отменено."));
-    });
-  } finally {
-    db.close();
-  }
+      });
+    } finally {
+      db.close();
+    }
+  });
 }
 
 export async function loadLocalProject<T>(key: string): Promise<T | null> {
-  const db = await openProjectDb();
-  try {
-    return await new Promise<T | null>((resolve, reject) => {
+  return enqueueProjectWrite(key, async () => {
+    const db = await openProjectDb();
+    try {
+      return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const request = tx.objectStore(STORE_NAME).get(key);
       request.onsuccess = () => resolve((request.result as T | undefined) ?? null);
@@ -136,8 +141,9 @@ export async function takeLocalProject<T>(
       tx.oncomplete = () => resolve(taken);
       tx.onerror = () => reject(tx.error || new Error("Не удалось завершить передачу записи."));
       tx.onabort = () => reject(tx.error || new Error("Передача записи отменена."));
-    });
-  } finally {
-    db.close();
-  }
+      });
+    } finally {
+      db.close();
+    }
+  });
 }
