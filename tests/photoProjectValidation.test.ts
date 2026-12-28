@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidPhotoImageSource } from "../src/photoProjectValidation";
+import { isValidPhotoImageSource, isValidPhotoProject } from "../src/photoProjectValidation";
 
 describe("UniPhoto embedded image validation", () => {
   it("accepts bounded embedded raster images", () => {
@@ -33,4 +33,46 @@ describe("UniPhoto embedded image validation", () => {
     expect(isValidPhotoImageSource(encode('<svg><rect style="@import url(https://evil.example/a)"/></svg>'))).toBe(false);
   });
 
+});
+
+describe("UniPhoto native project validation", () => {
+  const validProject = () => ({
+    format: "uniphoto-project-v1",
+    layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,aGVsbG8=", x: 0, y: 0, width: 100, opacity: 1, visible: true }],
+    strokes: [{ id: "stroke-1", layerId: "base", mode: "brush", points: [{ x: 1, y: 2 }], size: 4 }]
+  });
+
+  it("accepts a valid native Photo project", () => {
+    expect(isValidPhotoProject(validProject())).toBe(true);
+  });
+
+  it("rejects malformed layers, invalid image sources and oversized strokes", () => {
+    const duplicateIds = validProject();
+    duplicateIds.layers.push({ ...duplicateIds.layers[0] });
+    expect(isValidPhotoProject(duplicateIds)).toBe(false);
+
+    const invalidWidth = validProject();
+    invalidWidth.layers[0].width = -1;
+    expect(isValidPhotoProject(invalidWidth)).toBe(false);
+
+    const remoteImage = validProject();
+    remoteImage.layers[0].src = "https://example.com/image.png";
+    expect(isValidPhotoProject(remoteImage)).toBe(false);
+
+    const invalidStroke = validProject();
+    invalidStroke.strokes[0].size = 9999;
+    expect(isValidPhotoProject(invalidStroke)).toBe(false);
+  });
+
+  it("rejects project records with no image layer or dangling stroke layer references", () => {
+    const noImage = validProject();
+    noImage.layers[0].type = "text";
+    noImage.layers[0].text = "Text";
+    delete noImage.layers[0].src;
+    expect(isValidPhotoProject(noImage)).toBe(false);
+
+    const dangling = validProject();
+    dangling.strokes[0].layerId = "missing";
+    expect(isValidPhotoProject(dangling)).toBe(false);
+  });
 });
