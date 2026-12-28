@@ -57,7 +57,8 @@ describe("shared asset validation", () => {
   it("rejects data URL MIME metadata that does not match the stored MIME", () => {
     expect(isValidSharedAssetRecord(validAsset({
       mime: "text/html;charset=utf-8",
-      data: "data:text/html;base64," + btoa("x")
+      data: "data:text/html;base64," + btoa("x"),
+      size: 1
     }))).toBe(false);
   });
 
