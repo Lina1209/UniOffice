@@ -5,7 +5,7 @@ import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidPhotoImageSource } from "./photoProjectValidation";
+import { isValidPhotoImageSource, isValidPhotoProject } from "./photoProjectValidation";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -638,27 +638,8 @@ export default function PhotoTool() {
     reader.onload = () => {
       try {
         const project = JSON.parse(String(reader.result || ""));
-        if (project?.format !== "uniphoto-project-v1" || !Array.isArray(project.layers) || !Array.isArray(project.strokes)) {
-          throw new Error("Неподдерживаемый формат проекта.");
-        }
-        const validLayers = project.layers.every((layer: any) =>
-          layer && typeof layer.id === "string" &&
-          (layer.type === "image" || layer.type === "text") &&
-          typeof layer.name === "string" &&
-          (layer.type !== "image" || isValidPhotoImageSource(layer.src)) &&
-          Number.isFinite(layer.x) && Number.isFinite(layer.y) &&
-          Number.isFinite(layer.width) && Number.isFinite(layer.opacity) &&
-          typeof layer.visible === "boolean"
-        );
-        const validStrokes = project.strokes.every((stroke: any) =>
-          stroke && typeof stroke.id === "string" &&
-          (stroke.mode === "brush" || stroke.mode === "eraser") &&
-          Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
-          stroke.points.every((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)) &&
-          Number.isFinite(stroke.size) && stroke.size > 0
-        );
-        if (!validLayers || !validStrokes || !project.layers.some((layer: any) => layer.type === "image")) {
-          throw new Error("В проекте обнаружены повреждённые данные.");
+        if (!isValidPhotoProject(project)) {
+          throw new Error("Файл не является корректным проектом UniPhoto или содержит повреждённые данные.");
         }
         const ids = new Set<string>(project.layers.map((layer: any) => layer.id));
         const safeStrokes = normalizeStrokes(project.strokes, ids);
