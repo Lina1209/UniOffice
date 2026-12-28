@@ -90,3 +90,23 @@ export function isValidVectorProject(value: unknown): boolean {
     return true;
   });
 }
+
+
+export const MAX_VECTOR_SVG_IMPORT_SHAPES = 5000;
+export const MAX_VECTOR_SVG_PATH_DATA_CHARS = 100000;
+export const MAX_VECTOR_SVG_PATH_TOKENS = 20000;
+
+export function isVectorSvgImportShapeCountAllowed(importedShapeCount: number, existingShapeCount: number): boolean {
+  return Number.isSafeInteger(importedShapeCount) && Number.isSafeInteger(existingShapeCount) &&
+    importedShapeCount > 0 && existingShapeCount >= 0 &&
+    importedShapeCount <= MAX_VECTOR_SVG_IMPORT_SHAPES &&
+    existingShapeCount + importedShapeCount <= 10000;
+}
+
+export function isVectorSvgPathDataAllowed(length: number): boolean {
+  return Number.isSafeInteger(length) && length >= 0 && length <= MAX_VECTOR_SVG_PATH_DATA_CHARS;
+}
+
+export function isVectorSvgPathTokenCountAllowed(count: number): boolean {
+  return Number.isSafeInteger(count) && count >= 0 && count <= MAX_VECTOR_SVG_PATH_TOKENS;
+}
