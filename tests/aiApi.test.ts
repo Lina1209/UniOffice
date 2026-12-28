@@ -118,8 +118,10 @@ describe("AI chat API safeguards", () => {
 
   it("blocks Ollama HTTP endpoints in Vercel deployments", async () => {
     const response = responseMock();
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})});
     vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.example.com:11434");
     vi.stubEnv("OLLAMA_ALLOWED_HOSTS", "ollama.example.com");
     vi.stubGlobal("fetch", fetchMock);
@@ -127,13 +129,15 @@ describe("AI chat API safeguards", () => {
       provider:"ollama",module:"writer",message:"Проверь документ",context:"",history:[]
     }}, response);
     expect(response.status).toHaveBeenCalledWith(503);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("blocks Ollama hosts that are not explicitly allowlisted in Vercel", async () => {
     const response = responseMock();
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})});
     vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
     vi.stubEnv("OLLAMA_BASE_URL", "https://unexpected.example.com");
     vi.stubEnv("OLLAMA_ALLOWED_HOSTS", "ollama.example.com");
     vi.stubGlobal("fetch", fetchMock);
@@ -141,23 +145,24 @@ describe("AI chat API safeguards", () => {
       provider:"ollama",module:"writer",message:"Проверь документ",context:"",history:[]
     }}, response);
     expect(response.status).toHaveBeenCalledWith(503);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("allows an explicitly allowlisted HTTPS Ollama host in Vercel", async () => {
     const response = responseMock();
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok:true,status:200,
-      json:vi.fn().mockResolvedValue({message:{content:'{"reply":"Готово","action":null}'}})
-    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})})
+      .mockResolvedValueOnce({ok:true,status:200,json:vi.fn().mockResolvedValue({message:{content:'{"reply":"Готово","action":null}'}})});
     vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
     vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example.com");
     vi.stubEnv("OLLAMA_ALLOWED_HOSTS", "ollama.example.com");
     vi.stubGlobal("fetch", fetchMock);
     await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.109"},body:{
       provider:"ollama",module:"writer",message:"Проверь документ",context:"",history:[]
     }}, response);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
