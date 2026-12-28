@@ -1,3 +1,9 @@
+export const MAX_LAYOUT_IMAGE_IMPORT_FILE_SIZE = 20 * 1024 * 1024;
+
+export function isLayoutImageImportFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size > 0 && size <= MAX_LAYOUT_IMAGE_IMPORT_FILE_SIZE;
+}
+
 import { isValidPhotoImageSource } from "./photoProjectValidation";
 
 export function isValidLayoutProject(value: unknown): boolean {

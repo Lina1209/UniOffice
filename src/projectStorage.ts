@@ -13,6 +13,20 @@ function enqueueProjectWrite<T>(key: string, operation: () => Promise<T>): Promi
   return current;
 }
 
+function enqueueProjectWrites<T>(keys: string[], operation: () => Promise<T>): Promise<T> {
+  const uniqueKeys = [...new Set(keys)].sort();
+  const previous = uniqueKeys.map(key => pendingWrites.get(key) ?? Promise.resolve());
+  const current = Promise.all(previous.map(promise => promise.catch(() => undefined))).then(operation);
+  for (const key of uniqueKeys) pendingWrites.set(key, current);
+  const cleanup = () => {
+    for (const key of uniqueKeys) {
+      if (pendingWrites.get(key) === current) pendingWrites.delete(key);
+    }
+  };
+  void current.then(cleanup, cleanup);
+  return current;
+}
+
 function openProjectDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -86,6 +100,56 @@ export function updateLocalProject<T>(
         tx.oncomplete = () => resolve(nextValue!);
         tx.onerror = () => reject(tx.error || new Error("Не удалось обновить запись."));
         tx.onabort = () => reject(tx.error || new Error("Обновление записи отменено."));
+      });
+    } finally {
+      db.close();
+    }
+  });
+}
+
+/** Atomically updates several records in one IndexedDB transaction. */
+export function updateLocalProjects<T>(
+  keys: string[],
+  update: (current: Record<string, T | null>) => Record<string, T>
+): Promise<Record<string, T>> {
+  const uniqueKeys = [...new Set(keys)];
+  if (uniqueKeys.length === 0) return Promise.resolve({});
+  return enqueueProjectWrites(uniqueKeys, async () => {
+    const db = await openProjectDb();
+    try {
+      return await new Promise<Record<string, T>>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const current: Record<string, T | null> = {};
+        let remaining = uniqueKeys.length;
+        let nextValues: Record<string, T>;
+        for (const key of uniqueKeys) {
+          const request = store.get(key);
+          request.onsuccess = () => {
+            current[key] = (request.result as T | undefined) ?? null;
+            remaining -= 1;
+            if (remaining !== 0) return;
+            try {
+              nextValues = update(current);
+              for (const nextKey of uniqueKeys) {
+                if (!Object.prototype.hasOwnProperty.call(nextValues, nextKey)) {
+                  throw new Error("Не задано новое значение записи: " + nextKey);
+                }
+                store.put(nextValues[nextKey], nextKey);
+              }
+            } catch (error) {
+              try { tx.abort(); } catch { /* transaction may already be inactive */ }
+              reject(error instanceof Error ? error : new Error("Не удалось обновить записи."));
+            }
+          };
+          request.onerror = () => {
+            try { tx.abort(); } catch { /* transaction may already be inactive */ }
+            reject(request.error || new Error("Не удалось прочитать запись для обновления."));
+          };
+        }
+        tx.oncomplete = () => resolve(nextValues!);
+        tx.onerror = () => reject(tx.error || new Error("Не удалось обновить записи."));
+        tx.onabort = () => reject(tx.error || new Error("Обновление записей отменено."));
       });
     } finally {
       db.close();

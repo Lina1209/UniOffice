@@ -6,7 +6,7 @@ import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidLayoutProject } from "./layoutProjectValidation";
+import { isLayoutImageImportFileSizeAllowed, isValidLayoutProject } from "./layoutProjectValidation";
 import { clampLayoutPosition, getLayoutPageDimensions } from "./layoutGeometry";
 import "./tools.css";
 
@@ -137,7 +137,7 @@ export default function LayoutTool(){
   return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
  }, [ready]);
 
- function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onerror=()=>window.alert("Не удалось прочитать изображение.");reader.onabort=()=>window.alert("Чтение изображения отменено.");reader.onload=()=>{const id=nextBlockId();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
+ function addImage(file?:File){if(!file)return;if(!isLayoutImageImportFileSizeAllowed(file.size)){window.alert("Изображение должно быть размером от 1 байта до 20 МБ.");return;}const reader=new FileReader();reader.onerror=()=>window.alert("Не удалось прочитать изображение.");reader.onabort=()=>window.alert("Чтение изображения отменено.");reader.onload=()=>{const id=nextBlockId();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
  function moveDrag(e:React.PointerEvent<HTMLDivElement>){

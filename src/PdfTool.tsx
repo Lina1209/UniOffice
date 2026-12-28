@@ -6,7 +6,7 @@ import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { decodePdfProjectBase64, isPdfImportFileSizeAllowed, isPdfProjectFileSizeAllowed, isValidPdfProjectNotes } from "./pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfImportFileSizeAllowed, isPdfProjectFileSizeAllowed, isPdfSignatureValid, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -235,6 +235,11 @@ export default function PdfTool() {
     }
     setBusy(true);
     try {
+      const header = new Uint8Array(await f.slice(0, 5).arrayBuffer());
+      if (!isPdfSignatureValid(header)) {
+        setNote("Выбранный файл не является корректным PDF.");
+        return;
+      }
       const b = new Uint8Array(await f.arrayBuffer());
       const doc = await (pdfjs as any).getDocument({ data: b.slice() }).promise;
       setBytes(b); setFileName(f.name); setPages(doc.numPages); setPage(1);

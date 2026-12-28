@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidLayoutProject } from "../src/layoutProjectValidation";
+import { isLayoutImageImportFileSizeAllowed, MAX_LAYOUT_IMAGE_IMPORT_FILE_SIZE, isValidLayoutProject } from "../src/layoutProjectValidation";
 
 const baseBlock = {
   id: 1, type: "text", text: "Заголовок", x: 10, y: 20,
@@ -61,5 +61,18 @@ describe("UniLayout identifier and typography validation", () => {
     expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [baseBlock, { ...baseBlock }] })).toBe(false);
     expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [{ ...baseBlock, fontWeight: "heavy" }] })).toBe(false);
     expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [{ ...baseBlock, page: 1.5 }] })).toBe(false);
+  });
+});
+
+
+describe("UniLayout image import size limits", () => {
+  it("accepts images up to 20 MiB and rejects invalid or oversized files", () => {
+    expect(isLayoutImageImportFileSizeAllowed(1)).toBe(true);
+    expect(isLayoutImageImportFileSizeAllowed(MAX_LAYOUT_IMAGE_IMPORT_FILE_SIZE)).toBe(true);
+    expect(isLayoutImageImportFileSizeAllowed(MAX_LAYOUT_IMAGE_IMPORT_FILE_SIZE + 1)).toBe(false);
+    expect(isLayoutImageImportFileSizeAllowed(0)).toBe(false);
+    expect(isLayoutImageImportFileSizeAllowed(-1)).toBe(false);
+    expect(isLayoutImageImportFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isLayoutImageImportFileSizeAllowed(1.5)).toBe(false);
   });
 });
