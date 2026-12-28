@@ -140,6 +140,7 @@ export default function VectorTool() {
         const saved = await loadLocalProject<any>("univector:current");
         if (cancelled) return;
         if (isValidVectorProject(saved)) {
+          shapeIdCounter.current=Math.max(shapeIdCounter.current,...saved.shapes.map((shape:any)=>shape.id+1));
           setShapes(saved.shapes);
           setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
           setSaveStatus("Восстановлен предыдущий проект");
