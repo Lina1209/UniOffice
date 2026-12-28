@@ -65,13 +65,13 @@ export default async function handler(req: any, res: any) {
       const key = process.env.DEEPSEEK_API_KEY;
       if (!key) return res.status(503).json({error:"На сервере не настроен DEEPSEEK_API_KEY."});
       const upstream = await providerFetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:MODELS.deepseek,messages:[{role:"system",content:system},...history,{role:"user",content:message}],response_format:{type:"json_object"},max_tokens:3000,stream:false})});
-      const data:any=await upstream.json().catch(()=>({})); if(!upstream.ok) return res.status(upstream.status).json({error:data?.error?.message||"Ошибка DeepSeek API."});
+      const data:any=await upstream.json().catch(()=>({})); if(!upstream.ok) return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=data.choices?.[0]?.message?.content||"";
     } else if (provider === "claude") {
       const key = process.env.ANTHROPIC_API_KEY;
       if (!key) return res.status(503).json({error:"На сервере не настроен ANTHROPIC_API_KEY."});
       const upstream=await providerFetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json"},body:JSON.stringify({model:MODELS.claude,max_tokens:3000,system,messages:[...history,{role:"user",content:message}]})});
-      const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status).json({error:data?.error?.message||"Ошибка Claude API."});
+      const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=(data.content||[]).filter((x:any)=>x.type==="text").map((x:any)=>x.text).join("\n");
     } else if (provider === "ollama") {
       const configuredBase = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
@@ -101,14 +101,14 @@ export default async function handler(req: any, res: any) {
         return res.status(502).json({error:"Не удалось подключиться к Ollama. Проверьте, что сервер доступен из Vercel и запущен."});
       }
       const data:any=await upstream.json().catch(()=>({}));
-      if(!upstream.ok)return res.status(upstream.status).json({error:data?.error||"Ошибка сервера Ollama."});
+      if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"Ollama временно ограничила запросы. Попробуйте позже.":"Не удалось получить ответ от сервера Ollama."});
       raw=data.message?.content||"";
     } else {
       const key=process.env.GOOGLE_AI_API_KEY;
       if(!key)return res.status(503).json({error:"На сервере не настроен GOOGLE_AI_API_KEY."});
       const contents=[...history,{role:"user",content:message}].map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
       const upstream=await providerFetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS.google+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:"application/json",maxOutputTokens:3000,temperature:0.35}})});
-      const data:any=await upstream.json();if(!upstream.ok)return res.status(upstream.status).json({error:data?.error?.message||"Ошибка Google Gemini API."});
+      const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=(data.candidates?.[0]?.content?.parts||[]).map((x:any)=>x.text||"").join("\n");
     }
     if (!raw.trim()) return res.status(502).json({error:"AI-провайдер вернул пустой или некорректный ответ."});
