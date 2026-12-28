@@ -168,7 +168,8 @@ export default function VectorTool() {
   function openProject(file: File) {
     if (file.size > 50 * 1024 * 1024) { window.alert("Файл проекта превышает 50 МБ."); return; }
     const reader = new FileReader();
-    reader.onerror = () => window.alert("Не удалось прочитать проект.");\n    reader.onabort = () => window.alert("Чтение проекта отменено.");
+    reader.onerror = () => window.alert("Не удалось прочитать проект.");
+    reader.onabort = () => window.alert("Чтение проекта отменено.");
     reader.onload = () => {
       try {
         const data = JSON.parse(String(reader.result || ""));
@@ -198,7 +199,8 @@ export default function VectorTool() {
   function importSvg(file: File) {
     if (file.size > 20 * 1024 * 1024) { window.alert("SVG-файл превышает 20 МБ."); return; }
     const reader = new FileReader();
-    reader.onerror = () => window.alert("Не удалось прочитать SVG.");\n    reader.onabort = () => window.alert("Чтение SVG отменено.");
+    reader.onerror = () => window.alert("Не удалось прочитать SVG.");
+    reader.onabort = () => window.alert("Чтение SVG отменено.");
     reader.onload = () => {
       try {
         const xml = new DOMParser().parseFromString(String(reader.result || ""), "image/svg+xml");
