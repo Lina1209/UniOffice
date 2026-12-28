@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getSharedAssetMimeType,
   getSharedAssetTotalSize,
   isValidSharedAssetRecord,
   MAX_SHARED_ASSET_ITEM_BYTES,
@@ -67,6 +68,12 @@ describe("shared asset validation", () => {
       data: "data:text/html;base64," + btoa("x"),
       size: 1
     }))).toBe(false);
+  });
+
+  it("normalizes sanitized SVG MIME metadata while preserving other MIME parameters", () => {
+    expect(getSharedAssetMimeType("drawing.svg", "image/svg+xml;charset=utf-8")).toBe("image/svg+xml");
+    expect(getSharedAssetMimeType("page.html", "text/html;charset=utf-8")).toBe("text/html;charset=utf-8");
+    expect(getSharedAssetMimeType("unknown.bin", "")).toBe("application/octet-stream");
   });
 
   it("counts only valid records toward the shared library quota", () => {
