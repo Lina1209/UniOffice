@@ -271,7 +271,7 @@ describe("AI chat API safeguards", () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})})
       .mockResolvedValueOnce({ok:true,status:200,json:vi.fn().mockResolvedValue({
-        candidates:[{content:{parts:[{text:"{\\\"reply\\\":\\\"Готово\\\",\\\"action\\\":null}"}]}}]
+        candidates:[{content:{parts:[{text:'{"reply":"Готово","action":null}'}]}}]
       })});
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
