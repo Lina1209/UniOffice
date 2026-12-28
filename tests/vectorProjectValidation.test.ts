@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidVectorProject } from "../src/vectorProjectValidation";
+import { isValidVectorProject, isVectorSvgImportShapeCountAllowed, isVectorSvgPathDataAllowed, isVectorSvgPathTokenCountAllowed, MAX_VECTOR_SVG_IMPORT_SHAPES, MAX_VECTOR_SVG_PATH_DATA_CHARS, MAX_VECTOR_SVG_PATH_TOKENS } from "../src/vectorProjectValidation";
 
 const baseShape = {
   id: 1, kind: "rect", x: 10, y: 20, w: 120, h: 80, color: "#5266dc"
@@ -65,5 +65,28 @@ describe("UniVector identifier and rendering validation", () => {
     expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, gradientType: "conic" }] })).toBe(false);
     expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, rotation: Infinity }] })).toBe(false);
     expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, fontSize: -5 }] })).toBe(false);
+  });
+});
+
+
+describe("UniVector SVG import complexity limits", () => {
+  it("caps imported shapes and total document objects", () => {
+    expect(isVectorSvgImportShapeCountAllowed(1, 0)).toBe(true);
+    expect(isVectorSvgImportShapeCountAllowed(MAX_VECTOR_SVG_IMPORT_SHAPES, 5000)).toBe(true);
+    expect(isVectorSvgImportShapeCountAllowed(MAX_VECTOR_SVG_IMPORT_SHAPES + 1, 0)).toBe(false);
+    expect(isVectorSvgImportShapeCountAllowed(5001, 0)).toBe(false);
+    expect(isVectorSvgImportShapeCountAllowed(1, 10000)).toBe(false);
+    expect(isVectorSvgImportShapeCountAllowed(0, 0)).toBe(false);
+    expect(isVectorSvgImportShapeCountAllowed(1.5, 0)).toBe(false);
+  });
+
+  it("caps SVG path and polygon input before expensive parsing", () => {
+    expect(isVectorSvgPathDataAllowed(0)).toBe(true);
+    expect(isVectorSvgPathDataAllowed(MAX_VECTOR_SVG_PATH_DATA_CHARS)).toBe(true);
+    expect(isVectorSvgPathDataAllowed(MAX_VECTOR_SVG_PATH_DATA_CHARS + 1)).toBe(false);
+    expect(isVectorSvgPathDataAllowed(-1)).toBe(false);
+    expect(isVectorSvgPathTokenCountAllowed(MAX_VECTOR_SVG_PATH_TOKENS)).toBe(true);
+    expect(isVectorSvgPathTokenCountAllowed(MAX_VECTOR_SVG_PATH_TOKENS + 1)).toBe(false);
+    expect(isVectorSvgPathTokenCountAllowed(Number.NaN)).toBe(false);
   });
 });
