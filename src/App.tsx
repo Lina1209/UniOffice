@@ -67,6 +67,7 @@ export default function App(){
  }
  async function importDocx(file:File){try{const {default:mammoth}=await import("mammoth/mammoth.browser");const result=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()});setContent(result.value||starter);setTitle(file.name.replace(/\.docx$/i,""));setNotice(result.messages.length?"Документ открыт; часть сложного оформления могла быть упрощена.":"DOCX успешно открыт.");}catch{setNotice("Не удалось открыть DOCX. Проверьте, что файл не повреждён.")}}
  async function exportDocx(){
+  try {
   const {Document,Packer,Paragraph:ParagraphCtor,TextRun:TextRunCtor,HeadingLevel,AlignmentType,Footer,PageNumber,Table:TableCtor,TableRow,TableCell,WidthType,BorderStyle}=await import("docx");
   const root=document.createElement("div");
   root.innerHTML=editor.current?.innerHTML||content;
@@ -103,6 +104,7 @@ export default function App(){
   const doc=new Document({sections:[{properties:{page:{size:{width:pageSize==="A5"?8391:pageSize==="Letter"?12240:11906,height:pageSize==="A5"?11906:pageSize==="Letter"?15840:16838,orientation:pageOrientation},margin:{top:marginTwips,right:marginTwips,bottom:marginTwips,left:marginTwips}}},footers:{default:footer},children:blocks}]});
   const result=await saveFileAs(await Packer.toBlob(doc),`${title||"document"}.docx`);
   setNotice(result==="cancelled"?"Экспорт DOCX отменён.":"DOCX сформирован: текст и таблицы включены. Проверьте сложное оформление в текстовом редакторе.");
+  } catch { setNotice("Не удалось сформировать DOCX. Проверьте содержимое документа и повторите попытку."); }
  }
 
  function insertOrUpdateToc(){const root=editor.current;if(!root)return;const headings=Array.from(root.querySelectorAll("h1,h2,h3"));if(!headings.length){setNotice("Добавьте заголовки 1–3 уровня, затем обновите оглавление.");return}headings.forEach((h,i)=>{if(!h.id)h.id="toc-heading-"+(i+1)});const items=headings.map(h=>{const level=Number(h.tagName.slice(1));const label=(h.textContent||"Без названия").replace(/</g,"&lt;").replace(/>/g,"&gt;");return '<li style="margin-left:'+(level-1)*18+'px"><a href="#'+h.id+'">'+label+'</a></li>'}).join("");const existing=root.querySelector("[data-unioffice-toc]");const html='<nav data-unioffice-toc="true"><h2>Оглавление</h2><ol>'+items+'</ol></nav>';if(existing)existing.outerHTML=html;else root.insertAdjacentHTML("afterbegin",html);setContent(root.innerHTML);setNotice("Оглавление обновлено по заголовкам документа. Обновляйте его после изменения заголовков.") }
