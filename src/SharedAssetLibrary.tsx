@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
 import { loadLocalProject, updateLocalProject } from "./projectStorage";
-import { queueAssetForEditor } from "./assetHandoff";
+import { getRecoveredAssetsForEditor, queueAssetForEditor, removeRecoveredAssetForEditor, type AssetEditorTarget, type PendingEditorAsset } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
 import { getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
 import { getUniqueSharedAssetName } from "./sharedAssetNames";
@@ -15,8 +15,9 @@ export default function SharedAssetLibrary() {
  const [ready,setReady]=useState(false);
  const [query,setQuery]=useState("");
  const [message,setMessage]=useState("");
+ const [recovered,setRecovered]=useState<{target:AssetEditorTarget;items:Partial<PendingEditorAsset>[]}[]>([]);
  const input=useRef<HTMLInputElement>(null);
- useEffect(()=>{let live=true;(async()=>{try{const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(isValidSharedAssetRecord));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
+ useEffect(()=>{let live=true;(async()=>{try{const targets=["photo","vector","layout","writer","pdf"] as AssetEditorTarget[];const [stored,...recovery]=await Promise.all([loadLocalProject<Asset[]>(KEY),...targets.map(target=>getRecoveredAssetsForEditor(target))]);if(live&&Array.isArray(stored))setAssets(stored.filter(isValidSharedAssetRecord));if(live)setRecovered(targets.map((target,index)=>({target,items:recovery[index]})).filter(entry=>entry.items.length>0));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
  const total=useMemo(()=>getSharedAssetTotalSize(assets),[assets]);
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
@@ -75,6 +76,15 @@ export default function SharedAssetLibrary() {
    <label style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:220,border:"1px solid var(--border,#d8deea)",borderRadius:10,padding:"9px 12px"}}><Search size={17}/><input aria-label="Поиск материалов" placeholder="Поиск по названию…" value={query} onChange={e=>setQuery(e.target.value)} style={{border:0,outline:0,background:"transparent",width:"100%"}}/></label>
    <span>{assets.length} файлов · {(total/1024/1024).toFixed(1)} / 100 МБ</span>
   </div>
+  {recovered.length>0&&<section aria-label="Восстановленные передачи" style={{marginBottom:18,padding:14,border:"1px solid var(--border,#d8deea)",borderRadius:12}}>
+   <h3 style={{marginTop:0}}>Файлы, сохранённые для восстановления</h3>
+   <p>Эти материалы не удалось открыть автоматически. Исходные данные сохранены отдельно — скачайте запись для проверки или удалите её.</p>
+   {recovered.flatMap(entry=>entry.items.map((item,index)=>({target:entry.target,item,index}))).map(({target,item,index})=><div key={target+"-"+index} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 0",borderTop:"1px solid var(--border,#d8deea)"}}>
+    <span style={{flex:1,minWidth:160}}>{item.name||"Файл без названия"} · {target}</span>
+    <button className="primary-button secondary" onClick={()=>{const blob=new Blob([JSON.stringify(item,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=(item.name||"handoff")+".recovery.json";a.click();URL.revokeObjectURL(url);}}>Скачать данные</button>
+    <button className="primary-button secondary" onClick={()=>void (async()=>{await removeRecoveredAssetForEditor(target,index);setRecovered(current=>current.map(entry=>entry.target===target?{...entry,items:entry.items.filter((_,i)=>i!==index)}:entry).filter(entry=>entry.items.length>0));setMessage("Запись восстановления удалена.");})()}>Удалить запись</button>
+   </div>)}
+  </section>}
   {message&&<p role="status" style={{fontSize:13,color:"var(--muted,#667085)"}}>{message}</p>}
   {!ready?<p>Открываю библиотеку…</p>:visible.length===0?<div style={{padding:36,textAlign:"center",border:"1px dashed var(--border,#d8deea)",borderRadius:14}}><FolderOpen size={32}/><p>{query?"Ничего не найдено.":"Библиотека пока пуста. Добавьте изображения, SVG, PDF или текстовые файлы."}</p></div>:
    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
