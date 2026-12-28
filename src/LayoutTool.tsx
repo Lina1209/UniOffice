@@ -17,6 +17,8 @@ const initial:Block[]=[
 
 export default function LayoutTool(){
  const [blocks,setBlocks]=useState<Block[]>(initial);
+ const blockIdCounter=useRef(Date.now());
+ const nextBlockId=()=>{blockIdCounter.current=Math.max(blockIdCounter.current+1,Date.now());return blockIdCounter.current;};
  const [selected,setSelected]=useState(1);
  const [page,setPage]=useState(1);
  const [pageCount,setPageCount]=useState(1);
@@ -45,8 +47,8 @@ export default function LayoutTool(){
  async function saveCurrentProject(){try{await saveLocalProject("unilayout:current",projectData());setSaveState("Сохранено");}catch{setSaveState("Ошибка сохранения");}}
  async function saveInterchangeToLibrary(){try{const savedName=await saveInterchangePackageToLibrary("layout",projectTitle,projectData());setSaveState("Пакет сохранён: "+savedName);}catch(error){setSaveState(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
  async function saveProjectFile(){try{const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:"application/json"});const result=await saveFileAs(blob,(projectTitle||"unilayout-project").replace(/[^a-zа-яё0-9-_]+/gi,"-")+".unilayout.json");setSaveState(result==="cancelled"?"Сохранение отменено":"Файл проекта сохранён");}catch{setSaveState("Не удалось сохранить проект UniLayout");}}
- function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onerror=()=>alert("Не удалось прочитать файл проекта.");reader.onabort=()=>alert("Чтение файла проекта отменено.");reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(!isValidLayoutProject(data))throw new Error("Файл не является корректным проектом UniLayout.");setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setBleedInset(Number.isFinite(data.bleedInset)?Math.max(0,Math.min(120,data.bleedInset)):18);setMarginInset(Number.isFinite(data.marginInset)?Math.max(0,Math.min(160,data.marginInset)):42);setPageSize(["A4","A5","Letter"].includes(data.pageSize)?data.pageSize:"A4");setPageOrientation(data.pageOrientation==="landscape"?"landscape":"portrait");setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
- function addText(){const id=Date.now();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
+ function openProjectFile(file:File){if(file.size>100*1024*1024){alert("Файл проекта слишком большой (максимум 100 МБ).");return}const reader=new FileReader();reader.onerror=()=>alert("Не удалось прочитать файл проекта.");reader.onabort=()=>alert("Чтение файла проекта отменено.");reader.onload=()=>{try{const data=JSON.parse(String(reader.result||""));if(!isValidLayoutProject(data))throw new Error("Файл не является корректным проектом UniLayout.");blockIdCounter.current=Math.max(blockIdCounter.current,...data.blocks.map((block:any)=>block.id+1));setBlocks(data.blocks);setPageCount(Math.max(1,Number(data.pageCount)||1));setPage(1);setColumns([1,2,3].includes(data.columns)?data.columns:1);setBleedInset(Number.isFinite(data.bleedInset)?Math.max(0,Math.min(120,data.bleedInset)):18);setMarginInset(Number.isFinite(data.marginInset)?Math.max(0,Math.min(160,data.marginInset)):42);setPageSize(["A4","A5","Letter"].includes(data.pageSize)?data.pageSize:"A4");setPageOrientation(data.pageOrientation==="landscape"?"landscape":"portrait");setProjectTitle(typeof data.title==="string"?data.title:"Без названия");setSaveState("Проект открыт");}catch(e){alert(e instanceof Error?e.message:"Не удалось открыть проект.")}};reader.readAsText(file)}
+ function addText(){const id=nextBlockId();setBlocks(b=>[...b,{id,type:"text",text:"Новый текстовый блок",x:54,y:220,width:450,height:110,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)}
  function importLayeredSvg(file?:File){
   if(!file)return;
   if(file.size>30*1024*1024){window.alert("SVG превышает 30 МБ.");return;}
@@ -112,7 +114,7 @@ export default function LayoutTool(){
      imported.push({id,type:"image",text:"Векторный объект SVG",src,imageFit:"contain",x:ox,y:oy,width:vb[2]*scale,height:vb[3]*scale,page,fontSize:16,color:"#263044",align:"left"});
     }
     if(!imported.length)throw new Error("В SVG нет встроенных изображений, текстовых или поддерживаемых векторных объектов для переноса.");
-    setBlocks(current=>[...current,...imported]);setSelected(imported[0].id);setSaveState("Импортировано объектов: "+imported.length);
+    blockIdCounter.current=Math.max(blockIdCounter.current,...imported.map(block=>block.id+1));setBlocks(current=>[...current,...imported]);setSelected(imported[0].id);setSaveState("Импортировано объектов: "+imported.length);
    }catch(error){window.alert(error instanceof Error?error.message:"Не удалось импортировать SVG.");}
   };
   reader.readAsText(file);
@@ -134,7 +136,7 @@ export default function LayoutTool(){
   return () => window.removeEventListener("unioffice:navigate-editor", onNavigate);
  }, [ready]);
 
- function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onerror=()=>window.alert("Не удалось прочитать изображение.");reader.onabort=()=>window.alert("Чтение изображения отменено.");reader.onload=()=>{const id=Date.now();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
+ function addImage(file?:File){if(!file)return;const reader=new FileReader();reader.onerror=()=>window.alert("Не удалось прочитать изображение.");reader.onabort=()=>window.alert("Чтение изображения отменено.");reader.onload=()=>{const id=nextBlockId();setBlocks(b=>[...b,{id,type:"image",text:file.name,src:String(reader.result),imageFit:"contain",x:65,y:260,width:260,height:190,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id)};reader.readAsDataURL(file)}
  function patch(id:number,changes:Partial<Block>){setBlocks(list=>list.map(b=>b.id===id?{...b,...changes}:b))}
  function startDrag(e:PointerEvent<HTMLDivElement>,b:Block){if((e.target as HTMLElement).closest("textarea,button,input"))return;e.preventDefault();setSelected(b.id);setDragging(b.id);(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)}
  function moveDrag(e:React.PointerEvent<HTMLDivElement>){
@@ -168,7 +170,7 @@ export default function LayoutTool(){
  function duplicatePage(){
   const nextPage=pageCount+1;
   const source=blocks.filter(block=>block.page===page);
-  const copies=source.map((block,index)=>({...block,id:Date.now()+index+1,page:nextPage,x:Math.min(595-block.width,block.x+8),y:Math.min(842-block.height,block.y+8)}));
+  const copies=source.map(block=>({...block,id:nextBlockId(),page:nextPage,x:Math.min(595-block.width,block.x+8),y:Math.min(842-block.height,block.y+8)}));
   setBlocks(current=>[...current,...copies]);setPageCount(nextPage);setPage(nextPage);setSelected(copies[0]?.id||0);
  }
  function deleteCurrentPage(){
@@ -179,7 +181,7 @@ export default function LayoutTool(){
  }
  function duplicateSelectedBlock(){
   if(!active||active.page!==page)return;
-  const copy={...active,id:Date.now(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
+  const copy={...active,id:nextBlockId(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
   setBlocks(current=>[...current,copy]);setSelected(copy.id);
  }
  function changeStack(direction:"forward"|"backward"){
@@ -273,7 +275,7 @@ export default function LayoutTool(){
   }catch(error){alert(error instanceof Error?"Не удалось создать PDF: "+error.message:"Не удалось создать PDF.");}
  }
  return <div className="tool-wrap">
-  <AIAssistant module="layout" context={"Проект: "+projectTitle+"\nТекущая страница: "+page+" из "+pageCount+"\nОбъекты:\n"+blocks.filter(b=>b.page===page).map(b=>b.type+": "+b.text).join("\n")} onApply={action=>{if(action.type==="add_text_block"&&typeof action.text==="string"){const id=Date.now();setBlocks(current=>[...current,{id,type:"text",text:action.text!,x:54,y:Math.min(650,180+blocks.filter(b=>b.page===page).length*24),width:450,height:120,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id);}}}/>\n  <div className="toolbar-line">
+  <AIAssistant module="layout" context={"Проект: "+projectTitle+"\nТекущая страница: "+page+" из "+pageCount+"\nОбъекты:\n"+blocks.filter(b=>b.page===page).map(b=>b.type+": "+b.text).join("\n")} onApply={action=>{if(action.type==="add_text_block"&&typeof action.text==="string"){const id=nextBlockId();setBlocks(current=>[...current,{id,type:"text",text:action.text!,x:54,y:Math.min(650,180+blocks.filter(b=>b.page===page).length*24),width:450,height:120,page,fontSize:16,color:"#263044",align:"left"}]);setSelected(id);}}}/>\n  <div className="toolbar-line">
    <label className="tool-hint">Формат <select className="tool-input" value={pageSize} onChange={e=>setPageSize(e.target.value as "A4"|"A5"|"Letter")}><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option></select></label>
    <label className="tool-hint">Ориентация <select className="tool-input" value={pageOrientation} onChange={e=>setPageOrientation(e.target.value as "portrait"|"landscape")}><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select></label>
    <button className="tool-btn primary" onClick={addText}>＋ Текстовый блок</button>
