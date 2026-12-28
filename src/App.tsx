@@ -93,7 +93,7 @@ export default function App(){
   Array.from(root.children).forEach(addBlock);
   if(!blocks.length)blocks.push(new ParagraphCtor({children:[new TextRunCtor(root.textContent||"")]}));
   const marginTwips=Math.round(pageMargin*56.7);
-  const footer=new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRunCtor({children:["Страница ",PageNumber.CURRENT," из ",PageNumber.TOTAL_PAGES]})]})]});
+  const footer=new Footer({children:[new ParagraphCtor({alignment:AlignmentType.CENTER,children:[new TextRunCtor({children:["Страница ",PageNumber.CURRENT," из ",PageNumber.TOTAL_PAGES]})]})]});
   const doc=new Document({sections:[{properties:{page:{size:{width:pageSize==="A5"?8391:pageSize==="Letter"?12240:11906,height:pageSize==="A5"?11906:pageSize==="Letter"?15840:16838,orientation:pageOrientation},margin:{top:marginTwips,right:marginTwips,bottom:marginTwips,left:marginTwips}}},footers:{default:footer},children:blocks}]});
   await saveFileAs(await Packer.toBlob(doc),`${title||"document"}.docx`);
   setNotice("DOCX сформирован: текст и таблицы включены. Проверьте сложное оформление в текстовом редакторе.");
