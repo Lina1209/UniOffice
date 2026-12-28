@@ -578,7 +578,7 @@ export default function VectorTool() {
       const canvas = document.createElement("canvas"); canvas.width = WIDTH; canvas.height = HEIGHT;
       const ctx = canvas.getContext("2d"); if (!ctx) return;
       ctx.drawImage(img, 0, 0);
-      canvas.toBlob(blob => { if (!blob) return; void saveFileAs(blob, (projectTitle || "unioffice-vector") + ".png"); }, "image/png");
+      canvas.toBlob(async blob => { if (!blob) { setSaveStatus("Не удалось подготовить PNG"); return; } try { const result=await saveFileAs(blob,(projectTitle||"unioffice-vector")+".png"); setSaveStatus(result==="cancelled"?"Экспорт PNG отменён":"PNG экспортирован"); } catch { setSaveStatus("Не удалось экспортировать PNG"); } }, "image/png");
       URL.revokeObjectURL(url);
     };
     img.src = url;
