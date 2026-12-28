@@ -230,4 +230,27 @@ describe("AI chat API safeguards", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("uses Vercel's trusted client IP header instead of a forwarded IP supplied by the client", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok:true,json:vi.fn().mockResolvedValue({result:[13,1]})
+    });
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({
+      method:"POST",
+      headers:{
+        "x-real-ip":"198.51.100.201",
+        "x-forwarded-for":"203.0.113.77"
+      },
+      body:{provider:"deepseek",module:"writer",message:"Проверь документ"}
+    }, response);
+    const redisCommand = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(redisCommand[3]).toBe("unioffice:ai:minute:198.51.100.201");
+    expect(redisCommand[3]).not.toContain("203.0.113.77");
+    expect(response.status).toHaveBeenCalledWith(429);
+  });
+
 });
