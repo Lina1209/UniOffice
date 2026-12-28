@@ -14,6 +14,7 @@ import type { AssetEditorTarget } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
 import { sanitizeWriterHtml } from "./sanitizeWriterHtml";
+import { isWriterImageFileAllowed } from "./writerImageValidation";
 
 type ModuleId = "writer" | "layout" | "pdf" | "vector" | "photo" | "library";
 const modules: { id: ModuleId; name: string; subtitle: string; icon: typeof FileText }[] = [
@@ -129,7 +130,7 @@ export default function App(){
   syncEditor();
  }
  function insertPageElement(kind:"header"|"footer"){const label=kind==="header"?"Верхний колонтитул":"Нижний колонтитул";command("insertHTML","<p class=\"writer-"+kind+"\" style=\"border-bottom:1px solid #d7dce6;padding:6px 0;color:#667085;font-size:11px;text-align:center\">"+label+" — замените этот текст</p>")}
- function insertImage(file:File){const reader=new FileReader();reader.onerror=()=>setNotice("Не удалось прочитать изображение.");reader.onabort=()=>setNotice("Чтение изображения отменено.");reader.onload=()=>{editor.current?.focus();document.execCommand("insertImage",false,String(reader.result));setContent(editor.current?.innerHTML||"")};reader.readAsDataURL(file)}
+ function insertImage(file:File){if(!isWriterImageFileAllowed(file)){setNotice("Изображение не поддерживается или превышает лимит 20 МиБ. Используйте PNG, JPEG, WebP или GIF.");return}const reader=new FileReader();reader.onerror=()=>setNotice("Не удалось прочитать изображение.");reader.onabort=()=>setNotice("Чтение изображения отменено.");reader.onload=()=>{editor.current?.focus();document.execCommand("insertImage",false,String(reader.result));setContent(editor.current?.innerHTML||"")};reader.readAsDataURL(file)}
  async function saveWriterHtmlToLibrary(){try{const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${escapeHtml(title)}</title><body>${sanitizeWriterHtml(editor.current?.innerHTML||content)}</body></html>`;await saveBlobToSharedLibrary(new Blob([html],{type:"text/html;charset=utf-8"}),`${title||"document"}.html`);setNotice("HTML-документ добавлен в общую библиотеку.");}catch(error){setNotice(error instanceof Error?error.message:"Не удалось добавить документ в библиотеку.");}}
  async function saveWriterInterchange(){try{const savedName=await saveInterchangePackageToLibrary("writer",title,{format:"uniwriter-project-v1",content:sanitizeWriterHtml(editor.current?.innerHTML||content),title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setNotice("Редактируемый пакет сохранён: "+savedName);}catch(error){setNotice(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");}}
  async function saveCurrentProject(){try{await saveLocalProject("uniwriter:current",{format:"uniwriter-project-v1",content:sanitizeWriterHtml(editor.current?.innerHTML||content),title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setWriterSaveStatus("Сохранено");setNotice("Документ сохранён.");}catch{setNotice("Не удалось сохранить документ.");}}
