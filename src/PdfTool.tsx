@@ -6,6 +6,7 @@ import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
+import { isPdfFileSizeAllowed } from "./pdfProjectValidation";
 import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
@@ -220,6 +221,7 @@ export default function PdfTool() {
   }
 
   async function load(f: File) {
+    if (!isPdfFileSizeAllowed(f.size)) { setNote("PDF превышает допустимый размер 120 МБ."); return; }
     setBusy(true);
     try {
       const b = new Uint8Array(await f.arrayBuffer());
