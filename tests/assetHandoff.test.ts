@@ -150,6 +150,15 @@ describe("assetHandoff", () => {
     await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
     await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
   });
+  it("keeps recovery entries from the previous format visible and removable", async () => {
+    await saveLocalProject(RECOVERY_KEY("pdf"), [{ target: "pdf", name: "legacy-failed.pdf", mime: "application/pdf", data: "data:application/pdf;base64,b2xk" }]);
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0].name).toBe("legacy-failed.pdf");
+    expect(recovered[0].recoveryId).toBeTruthy();
+    await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
   it("removes the intended recovery records when removals happen concurrently", async () => {
     await queueAssetForEditor("pdf", { target: "pdf", name: "current.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Y3VycmVudA==" });
     await restorePendingAssetForEditor("pdf", { target: "pdf", name: "first.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Zmlyc3Q=" });
