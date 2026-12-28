@@ -183,7 +183,7 @@ describe("assetHandoff", () => {
     };
     await restorePendingAssetForEditor("pdf", failed);
     await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "failed.pdf" });
-    await expect(loadLocalProject(RECOVERY_KEY("pdf"))).resolves.toBeNull();
+    await expect(loadLocalProject(RECOVERY_KEY("pdf"))).resolves.toEqual([]);
   });
 
   it("moves native projects through the handoff queue for every editor", async () => {
