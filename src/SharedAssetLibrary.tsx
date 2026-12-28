@@ -3,7 +3,7 @@ import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from 
 import { loadLocalProject, updateLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
-import { getSharedAssetDataUrlByteSize, getSharedAssetMimeType, getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
+import { getSharedAssetDataUrlByteSize, getSharedAssetMimeType, hasUnsafeSvgReference, getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
 import { getUniqueSharedAssetName } from "./sharedAssetNames";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
@@ -31,13 +31,13 @@ export default function SharedAssetLibrary() {
         const root=xml.documentElement;
         if(xml.querySelector("parsererror")||root.localName!=="svg")throw new Error("Некорректный SVG");
         root.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video").forEach(node=>node.remove());
-        root.querySelectorAll("style").forEach(node=>{if(/@import|url\(\s*(?!#)/i.test(node.textContent||""))node.remove();});
+        root.querySelectorAll("style").forEach(node=>{if(/@import/i.test(node.textContent||"")||hasUnsafeSvgReference(node.textContent||""))node.remove();});
         Array.from([root,...Array.from(root.querySelectorAll("*"))]).forEach(node=>{
          Array.from(node.attributes).forEach(attribute=>{
           const name=attribute.name.toLowerCase(),value=attribute.value.trim();
           if(name.startsWith("on"))node.removeAttribute(attribute.name);
           else if((name==="href"||name==="xlink:href")&&value&&!value.startsWith("#")&&!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value))node.removeAttribute(attribute.name);
-          else if((name==="style" && value.toLowerCase().includes("url(") && !/url\(\s*#/i.test(value)) || value.toLowerCase().includes("javascript:")) node.removeAttribute(attribute.name);
+          else if(hasUnsafeSvgReference(value)) node.removeAttribute(attribute.name);
          });
         });
         return "data:image/svg+xml;base64,"+btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(root))));
