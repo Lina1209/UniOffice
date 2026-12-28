@@ -6,16 +6,20 @@ import {
   MAX_SHARED_ASSET_TOTAL_BYTES
 } from "../src/sharedAssetValidation";
 
-const validAsset = (overrides: Record<string, unknown> = {}) => ({
-  id: "asset-1",
-  name: "image.png",
-  type: "Изображение",
-  mime: "image/png",
-  data: "data:image/png;base64,AAAA",
-  size: 1024,
-  addedAt: "2026-12-15T00:00:00.000Z",
-  ...overrides
-});
+const validAsset = (overrides: Record<string, unknown> = {}) => {
+  const size = typeof overrides.size === "number" && Number.isSafeInteger(overrides.size) && overrides.size > 0
+    ? overrides.size : 1024;
+  return {
+    id: "asset-1",
+    name: "image.png",
+    type: "Изображение",
+    mime: "image/png",
+    data: "data:image/png;base64," + btoa("x".repeat(size)),
+    size,
+    addedAt: "2026-12-15T00:00:00.000Z",
+    ...overrides
+  };
+};
 
 describe("shared asset validation", () => {
   it("accepts a well-formed asset within the per-file limit", () => {
