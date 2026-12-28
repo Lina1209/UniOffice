@@ -22,6 +22,11 @@ const HEIGHT = 600;
 
 export default function VectorTool() {
   const [shapes, setShapes] = useState<Shape[]>([]);
+  const shapeIdCounter = useRef(Date.now());
+  const nextShapeId = () => {
+    shapeIdCounter.current = Math.max(shapeIdCounter.current + 1, Date.now());
+    return shapeIdCounter.current;
+  };
   const [projectTitle, setProjectTitle] = useState("Без названия");
   const [saveStatus, setSaveStatus] = useState("Новый проект");
   const [storageReady, setStorageReady] = useState(false);
@@ -175,7 +180,7 @@ export default function VectorTool() {
         const data = JSON.parse(String(reader.result || ""));
         const valid = isValidVectorProject(data);
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
-        setShapes(data.shapes); setSelected(null);
+        shapeIdCounter.current=Math.max(shapeIdCounter.current,...data.shapes.map((shape:any)=>shape.id+1));setShapes(data.shapes); setSelected(null);
         setProjectTitle(typeof data.title === "string" ? data.title : "Без названия");
         setSaveStatus("Проект открыт");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось открыть проект."); }
@@ -189,7 +194,7 @@ export default function VectorTool() {
     return { x: (event.clientX - rect.left) * WIDTH / rect.width, y: (event.clientY - rect.top) * HEIGHT / rect.height };
   }
   function add() {
-    const id = Date.now();
+    const id = nextShapeId();
     const shape: Shape = { id, kind: tool, x: 120, y: 110, w: 170, h: 110, color,
       text: tool === "text" ? "Ваш текст" : undefined,
       points: tool === "curve" ? [{x:130,y:330},{x:250,y:180},{x:390,y:480},{x:520,y:300}] : undefined };
@@ -519,6 +524,7 @@ export default function VectorTool() {
           const members = group ? groupMembers.get(group) : undefined;
           return members && members.length > 1 ? { ...shape, groupId: groupIds.get(group!) } : shape;
         });
+        shapeIdCounter.current=Math.max(shapeIdCounter.current,...importedWithGroups.map(shape=>shape.id+1));
         setShapes(current => [...current, ...importedWithGroups]);
         setSelected(importedWithGroups[0]?.id ?? null);
         // Keep the complete imported artwork selected so it can be moved or
@@ -753,7 +759,7 @@ export default function VectorTool() {
   }
   function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
     if (tool !== "freehand" || (event.target as Element).tagName !== "svg") return;
-    const p = pointFromEvent(event), id = Date.now();
+    const p = pointFromEvent(event), id = nextShapeId();
     drawing.current = id; setSelected(id);
     setShapes(items => [...items, { id, kind: "freehand", x: p.x, y: p.y, w: 0, h: 0, color, points: [p] }]);
     svg.current?.setPointerCapture(event.pointerId);
@@ -955,7 +961,7 @@ export default function VectorTool() {
     const sources = shapes.filter(shape => ids.includes(shape.id));
     if (!sources.length) return;
     const idMap = new Map<number, number>();
-    sources.forEach((shape, index) => idMap.set(shape.id, Date.now() + index));
+    sources.forEach(shape => idMap.set(shape.id, nextShapeId()));
     const groupMap = new Map<number, number>();
     sources.forEach(shape => {
       if (shape.groupId && !groupMap.has(shape.groupId)) groupMap.set(shape.groupId, Date.now() + groupMap.size + 100);
