@@ -1,6 +1,11 @@
 const DB_NAME = "unioffice-projects";
 const STORE_NAME = "projects";
 
+// Preserve invocation order for writes to the same project in this tab. IndexedDB
+// serializes transactions, but opening several connections asynchronously first
+// can otherwise allow an older debounced autosave to be queued after a newer one.
+const pendingSaves = new Map<string, Promise<void>>();
+
 function openProjectDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -32,7 +37,7 @@ function openProjectDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveLocalProject(key: string, value: unknown): Promise<void> {
+async function writeLocalProject(key: string, value: unknown): Promise<void> {
   const db = await openProjectDb();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -45,6 +50,17 @@ export async function saveLocalProject(key: string, value: unknown): Promise<voi
   } finally {
     db.close();
   }
+}
+
+export function saveLocalProject(key: string, value: unknown): Promise<void> {
+  const previous = pendingSaves.get(key) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(() => writeLocalProject(key, value));
+  pendingSaves.set(key, current);
+  void current.then(
+    () => { if (pendingSaves.get(key) === current) pendingSaves.delete(key); },
+    () => { if (pendingSaves.get(key) === current) pendingSaves.delete(key); }
+  );
+  return current;
 }
 
 /** Atomically reads, transforms and writes one record inside a single IndexedDB transaction. */
