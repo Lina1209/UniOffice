@@ -128,5 +128,19 @@ export function isValidPhotoProject(value: unknown): boolean {
   if (project.polygonSelection !== undefined && (!Array.isArray(project.polygonSelection) ||
       project.polygonSelection.length > 20000 || !project.polygonSelection.every(isValidPhotoPoint))) return false;
   if (project.polygonSelectionInverted !== undefined && typeof project.polygonSelectionInverted !== "boolean") return false;
+  if (project.history !== undefined) {
+    const history = project.history;
+    if (!history || typeof history !== "object" ||
+        !Array.isArray(history.undo) || history.undo.length > 10 ||
+        !Array.isArray(history.redo) || history.redo.length > 10) return false;
+    for (const snapshot of [...history.undo, ...history.redo]) {
+      if (!snapshot || typeof snapshot !== "object" ||
+          !isValidPhotoProject({ format: "uniphoto-project-v1", layers: snapshot.layers, strokes: snapshot.strokes }) ||
+          !["brightness", "contrast", "saturate"].every(key =>
+            snapshot[key] === undefined || Number.isFinite(snapshot[key]) && snapshot[key] >= 0 && snapshot[key] <= 500) ||
+          (snapshot.gray !== undefined && (!Number.isFinite(snapshot.gray) || snapshot.gray < 0 || snapshot.gray > 100)) ||
+          (snapshot.rotate !== undefined && (!Number.isFinite(snapshot.rotate) || Math.abs(snapshot.rotate) > 36000))) return false;
+    }
+  }
   return true;
 }
