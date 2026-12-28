@@ -217,7 +217,7 @@ export default function VectorTool() {
         if (useNodes.length > 500) throw new Error("Слишком много ссылок SVG <use> (максимум 500).");
         for (const use of useNodes) {
           const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
-          const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+          const ref = href.match(/^#([A-Za-z_][\w:.-]*)$/);
           if (!ref) continue;
           const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
           if (!target || target === use || target.localName === "use" || target.localName === "symbol" || target.localName === "svg" || target.querySelector("use")) continue;
@@ -303,7 +303,7 @@ export default function VectorTool() {
         });
         const parseClipPolygon = (node: Element): Point[] | undefined => {
           let clipNode: Element | null = node; let reference = ""; while (clipNode && !reference) { const inline = clipNode.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim(); reference = inline || clipNode.getAttribute("clip-path") || ""; clipNode = clipNode.parentElement; }
-          const match = reference.match(/^url\\(#([^)]+)\\)$/);
+          const match = reference.match(/^url\(#([^)]+)\)$/);
           if (!match) return undefined;
           const clipSource = clipDefinitions.get(match[1]);
           if (!clipSource) return undefined;
@@ -313,9 +313,9 @@ export default function VectorTool() {
           if (useNodes.length > 16) return undefined;
           for (const use of useNodes) {
             const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
-            const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+            const ref = href.match(/^#([A-Za-z_][\w:.-]*)$/);
             if (!ref) return undefined;
-            const target = xml.querySelector(`[id="${ref[1].replace(/["\\\\]/g, "")}"]`);
+            const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
             if (!target || target.localName === "use" || target.localName === "clipPath" || target.closest("clipPath")) return undefined;
             const clone = target.cloneNode(true) as Element;
             if (!["rect", "polygon", "circle", "ellipse", "path", "g"].includes(clone.localName)) return undefined;
@@ -339,7 +339,7 @@ export default function VectorTool() {
             if (node.localName === "line") { const x1=attr("x1"),y1=attr("y1"),x2=attr("x2"),y2=attr("y2"); return {x:Math.min(x1,x2),y:Math.min(y1,y2),w:Math.max(1,Math.abs(x2-x1)),h:Math.max(1,Math.abs(y2-y1))}; }
             if (node.localName === "text") { const size=Number(node.getAttribute("font-size")||30); return {x:attr("x"),y:attr("y")-size,w:300,h:Math.max(40,size*1.5)}; }
             if (node.localName === "polygon" || node.localName === "polyline") {
-              const values=(node.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+              const values=(node.getAttribute("points")||"").trim().split(/[\s,]+/).map(Number);
               if(values.length>=4&&values.length%2===0&&values.every(Number.isFinite)){const xs=values.filter((_v,i)=>i%2===0),ys=values.filter((_v,i)=>i%2===1);const x=Math.min(...xs),y=Math.min(...ys);return {x,y,w:Math.max(1,Math.max(...xs)-x),h:Math.max(1,Math.max(...ys)-y)};}
             }
             return {x:attr("x"),y:attr("y"),w:Math.max(1,attr("width",1)),h:Math.max(1,attr("height",1))};
@@ -364,7 +364,7 @@ export default function VectorTool() {
           } else if (primitive.localName === "polygon") {
             const pointsData=primitive.getAttribute("points")||"";
             if (!isVectorSvgPathDataAllowed(pointsData.length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
-            const values=pointsData.trim().split(/[\\s,]+/).map(Number);
+            const values=pointsData.trim().split(/[\s,]+/).map(Number);
             if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
             if (!isVectorSvgPathDataAllowed((primitive.getAttribute("points") || "").length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
             if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
@@ -379,7 +379,7 @@ export default function VectorTool() {
           } else if (primitive.localName === "path") {
             const pathData=primitive.getAttribute("d")||"";
             if (!isVectorSvgPathDataAllowed(pathData.length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
-            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\d*\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
             if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if (!isVectorSvgPathDataAllowed((primitive.getAttribute("d") || "").length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
             if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
