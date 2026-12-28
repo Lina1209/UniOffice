@@ -121,7 +121,7 @@ export default async function handler(req: any, res: any) {
           const allowedHosts = (process.env.OLLAMA_ALLOWED_HOSTS || "")
             .split(",").map((host:string) => host.trim().toLowerCase()).filter(Boolean);
           const hostname = baseUrl.hostname.toLowerCase();
-          const isIpLiteral = /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
+          const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
           if (baseUrl.protocol !== "https:" || isIpLiteral || !allowedHosts.includes(hostname)) {
             return res.status(503).json({error:"Ollama не настроена для безопасного доступа. Укажите HTTPS-адрес и добавьте точный домен в OLLAMA_ALLOWED_HOSTS."});
           }
