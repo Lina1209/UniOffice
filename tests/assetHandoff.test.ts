@@ -270,4 +270,24 @@ describe("assetHandoff", () => {
   });
 
 
+  it("rejects corrupted handoff metadata before constructing a File", async () => {
+    await saveLocalProject(pendingKey("writer"), {
+      target: "writer", name: "x".repeat(256), mime: "text/plain", data: "data:text/plain,ok"
+    });
+    await expect(consumeAssetForEditor("writer")).resolves.toBeNull();
+    await expect(loadLocalProject(pendingKey("writer"))).resolves.toMatchObject({
+      name: "x".repeat(256)
+    });
+  });
+
+  it("rejects invalid stored MIME metadata and preserves the original handoff", async () => {
+    await saveLocalProject(pendingKey("writer"), {
+      target: "writer", name: "document.txt", mime: 42, data: "data:text/plain,ok"
+    });
+    await expect(consumeAssetForEditor("writer")).resolves.toBeNull();
+    await expect(loadLocalProject(pendingKey("writer"))).resolves.toMatchObject({
+      name: "document.txt", mime: 42
+    });
+  });
+
 });
