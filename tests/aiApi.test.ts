@@ -212,7 +212,24 @@ describe("AI chat API safeguards", () => {
       provider:"ollama",module:"writer",message:"Проверь документ",context:"",history:[]
     }}, response);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].redirect).toBe("error");
     expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("rejects Ollama base URLs containing a path, query, or fragment", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn();
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example.com/redirect?next=internal");
+    vi.stubEnv("OLLAMA_ALLOWED_HOSTS", "ollama.example.com");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.110"},body:{
+      provider:"ollama",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed on Vercel when the shared Redis limiter is not configured", async () => {
@@ -246,6 +263,28 @@ describe("AI chat API safeguards", () => {
     }}, response);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(expect.arrayContaining(["EVAL"]));
+    expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("keeps the Google API key out of the request URL", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})})
+      .mockResolvedValueOnce({ok:true,status:200,json:vi.fn().mockResolvedValue({
+        candidates:[{content:{parts:[{text:"{\\\"reply\\\":\\\"Готово\\\",\\\"action\\\":null}"}]}}]
+      })});
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubEnv("GOOGLE_AI_API_KEY", "test-google-secret");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-real-ip":"198.51.100.125"},body:{
+      provider:"google",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    const [url,init] = fetchMock.mock.calls[1];
+    expect(url).not.toContain("test-google-secret");
+    expect(new Headers(init.headers).get("x-goog-api-key")).toBe("test-google-secret");
+    expect(init.redirect).toBe("error");
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
