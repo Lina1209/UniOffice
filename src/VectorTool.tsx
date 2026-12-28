@@ -163,7 +163,7 @@ export default function VectorTool() {
       canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
   }
   async function saveInterchangeToLibrary(){try{const savedName=await saveInterchangePackageToLibrary("vector",projectTitle,projectData());setSaveStatus("Пакет сохранён: "+savedName);}catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
-  async function saveProject() { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); const result = await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus(result === "cancelled" ? "Сохранение отменено" : "Файл проекта сохранён"); }
+  async function saveProject() { try { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); const result = await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus(result === "cancelled" ? "Сохранение отменено" : "Файл проекта сохранён"); } catch { setSaveStatus("Не удалось сохранить проект UniVector"); } }
   async function saveCurrentProject(){try{await saveLocalProject("univector:current",projectData());setSaveStatus("Сохранено");}catch{setSaveStatus("Ошибка сохранения");}}
   function openProject(file: File) {
     if (file.size > 50 * 1024 * 1024) { window.alert("Файл проекта превышает 50 МБ."); return; }
