@@ -57,21 +57,24 @@ export async function restorePendingAssetForEditor(
   target: AssetEditorTarget,
   item: Partial<PendingEditorAsset>
 ): Promise<void> {
-  let restoredToPending = false;
-  await updateLocalProject<Partial<PendingEditorAsset>>(pendingKeyFor(target), current => {
-    if (current === null) {
-      restoredToPending = true;
-      return item;
+  const pendingKey = pendingKeyFor(target);
+  const recoveryKey = RECOVERY_KEY_PREFIX + target;
+  const recoveryId = createRecoveryId();
+  await updateLocalProjects<unknown>([pendingKey, recoveryKey], current => {
+    const existingPending = current[pendingKey];
+    const existingRecovery = current[recoveryKey];
+    const recoveryItems = Array.isArray(existingRecovery) ? existingRecovery as RecoveredEditorAsset[] : [];
+    if (existingPending === null) {
+      return {
+        [pendingKey]: item,
+        [recoveryKey]: recoveryItems
+      };
     }
-    return current;
+    return {
+      [pendingKey]: existingPending,
+      [recoveryKey]: [...recoveryItems.slice(-9), { ...item, recoveryId }]
+    };
   });
-  if (!restoredToPending) {
-    const recoveryId = createRecoveryId();
-    await updateLocalProject<RecoveredEditorAsset[]>(
-      RECOVERY_KEY_PREFIX + target,
-      current => [...(Array.isArray(current) ? current : []).slice(-9), { ...item, recoveryId }]
-    );
-  }
 }
 
 function createRecoveryId(): string {
