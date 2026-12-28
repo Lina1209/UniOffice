@@ -81,7 +81,11 @@ function parseContent(value: string) {
 }
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Используйте POST." });
-  const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim().slice(0,128);
+  // On Vercel use the platform-provided client IP header, not the user-controlled forwarded chain.
+  const clientIp = process.env.VERCEL === "1"
+    ? req.headers?.["x-real-ip"]
+    : (req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress);
+  const ip = String(clientIp || "unknown").split(",")[0].trim().slice(0,128);
   const limit = await enforceRateLimit(ip);
   if (limit === "unavailable") return res.status(503).json({error:"AI временно недоступен: серверный общий лимитер не настроен или не отвечает. Администратору нужно подключить Upstash Redis."});
   if (limit === "limited") return res.status(429).json({error:"Достигнут лимит AI-запросов: не более 12 в минуту и 120 в сутки с одного IP. Попробуйте позже."});
