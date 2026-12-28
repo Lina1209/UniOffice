@@ -146,7 +146,8 @@ describe("assetHandoff", () => {
     await queueAssetForEditor("pdf", { target: "pdf", name: "newer.pdf", mime: "application/pdf", data: "data:application/pdf;base64,bmV3ZXI=" });
     await restorePendingAssetForEditor("pdf", failed);
     await expect(getRecoveredAssetsForEditor("pdf")).resolves.toMatchObject([{ name: "failed.pdf" }]);
-    await removeRecoveredAssetForEditor("pdf", 0);
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
     await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
   });
   it("restores a failed handoff to the pending slot when it is still empty", async () => {
