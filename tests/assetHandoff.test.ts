@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consumeAssetForEditor, queueAssetForEditor, restorePendingAssetForEditor } from "../src/assetHandoff";
+import { consumeAssetForEditor, getRecoveredAssetsForEditor, queueAssetForEditor, removeRecoveredAssetForEditor, restorePendingAssetForEditor } from "../src/assetHandoff";
 import { loadLocalProject, saveLocalProject } from "../src/projectStorage";
 import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
@@ -141,6 +141,14 @@ describe("assetHandoff", () => {
     ]);
   });
 
+  it("allows users to inspect and remove a preserved recovery item", async () => {
+    const failed = { target: "pdf" as const, name: "failed.pdf", mime: "application/pdf", data: "data:application/pdf;base64,ZmFpbGVk" };
+    await queueAssetForEditor("pdf", { target: "pdf", name: "newer.pdf", mime: "application/pdf", data: "data:application/pdf;base64,bmV3ZXI=" });
+    await restorePendingAssetForEditor("pdf", failed);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toMatchObject([{ name: "failed.pdf" }]);
+    await removeRecoveredAssetForEditor("pdf", 0);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
   it("restores a failed handoff to the pending slot when it is still empty", async () => {
     const failed = {
       target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
