@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfImportFileSizeAllowed, isValidPdfProjectNotes, MAX_PDF_IMPORT_FILE_SIZE } from "../src/pdfProjectValidation";
 
 describe("UniPDF native project validation", () => {
+  it("bounds PDF import size before reading the file", () => {
+    expect(isPdfImportFileSizeAllowed(1)).toBe(true);
+    expect(isPdfImportFileSizeAllowed(MAX_PDF_IMPORT_FILE_SIZE)).toBe(true);
+    expect(isPdfImportFileSizeAllowed(MAX_PDF_IMPORT_FILE_SIZE + 1)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(0)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(-1)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(1.5)).toBe(false);
+  });
   it("decodes canonical embedded PDF bytes", () => {
     const encoded = btoa("%PDF-1.7\nexample");
     expect(Array.from(decodePdfProjectBase64(encoded) || [])).toEqual(
