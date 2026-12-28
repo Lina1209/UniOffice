@@ -131,6 +131,23 @@ describe("assetHandoff", () => {
     const received = await consumeAssetForEditor("pdf");
     expect(received?.name).toBe("second.pdf");
   });
+  it("preserves every concurrently queued file as pending or recovery", async () => {
+    const assets = ["one.pdf", "two.pdf", "three.pdf"].map(name => ({
+      target: "pdf" as const,
+      name,
+      mime: "application/pdf",
+      data: "data:application/pdf;base64," + btoa(name)
+    }));
+
+    await Promise.all(assets.map(asset => queueAssetForEditor("pdf", asset)));
+
+    const pending = await loadLocalProject<{ name: string }>(pendingKey("pdf"));
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    const preservedNames = [pending?.name, ...recovered.map(item => item.name)].filter(Boolean).sort();
+    expect(preservedNames).toEqual(["one.pdf", "three.pdf", "two.pdf"]);
+    expect(new Set(preservedNames).size).toBe(assets.length);
+  });
+
   it("does not overwrite a newer queued file when restoring a failed handoff", async () => {
     const newer = {
       target: "pdf" as const, name: "newer.pdf", mime: "application/pdf",
