@@ -15,6 +15,46 @@ const ALLOWED: Record<string,string[]> = {
 };
 const requestBuckets = new Map<string,{count:number;reset:number}>();
 const PROVIDER_TIMEOUT_MS = 60000;
+const SHARED_LIMIT_SCRIPT = `
+local minute = redis.call("INCR", KEYS[1])
+if minute == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+local daily = redis.call("INCR", KEYS[2])
+if daily == 1 then redis.call("EXPIRE", KEYS[2], ARGV[2]) end
+return {minute, daily}
+`;
+async function enforceRateLimit(ip:string):Promise<"allowed"|"limited"|"unavailable"> {
+  if (process.env.VERCEL === "1") {
+    const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    if (!redisUrl || !redisToken) return "unavailable";
+    try {
+      const endpoint = new URL(redisUrl);
+      if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) return "unavailable";
+      const key = encodeURIComponent(ip || "unknown");
+      const response = await fetch(endpoint.toString(), {
+        method:"POST",
+        headers:{"Authorization":"Bearer " + redisToken,"Content-Type":"application/json"},
+        body:JSON.stringify(["EVAL",SHARED_LIMIT_SCRIPT,"2",`unioffice:ai:minute:${key}`,`unioffice:ai:day:${key}`,"60","86400"]),
+        signal:AbortSignal.timeout(4000)
+      });
+      if (!response.ok) return "unavailable";
+      const payload:any = await response.json().catch(()=>null);
+      const counts = payload?.result;
+      if (!Array.isArray(counts) || counts.length !== 2 || !counts.every((value:any)=>Number.isFinite(Number(value)))) return "unavailable";
+      return Number(counts[0]) > 12 || Number(counts[1]) > 120 ? "limited" : "allowed";
+    } catch {
+      return "unavailable";
+    }
+  }
+  const now = Date.now();
+  if (requestBuckets.size > 5000) {
+    for (const [key,value] of requestBuckets) if (value.reset <= now) requestBuckets.delete(key);
+  }
+  const bucket = requestBuckets.get(ip);
+  if (bucket && bucket.reset > now && bucket.count >= 12) return "limited";
+  if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
+  return "allowed";
+}
 function providerFetch(url:string,init:RequestInit,timeoutMs=PROVIDER_TIMEOUT_MS):Promise<Response>{
   return fetch(url,{...init,signal:AbortSignal.timeout(timeoutMs)});
 }
@@ -41,14 +81,10 @@ function parseContent(value: string) {
 }
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Используйте POST." });
-  const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
-  const now = Date.now();
-  if (requestBuckets.size > 5000) {
-    for (const [key,value] of requestBuckets) if (value.reset <= now) requestBuckets.delete(key);
-  }
-  const bucket = requestBuckets.get(ip);
-  if (bucket && bucket.reset > now && bucket.count >= 12) return res.status(429).json({error:"Слишком много запросов. Подождите минуту и попробуйте снова."});
-  if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
+  const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim().slice(0,128);
+  const limit = await enforceRateLimit(ip);
+  if (limit === "unavailable") return res.status(503).json({error:"AI временно недоступен: серверный общий лимитер не настроен или не отвечает. Администратору нужно подключить Upstash Redis."});
+  if (limit === "limited") return res.status(429).json({error:"Достигнут лимит AI-запросов: не более 12 в минуту и 120 в сутки с одного IP. Попробуйте позже."});
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     if (JSON.stringify(body).length > 65536) return res.status(413).json({error:"Запрос слишком большой."});
