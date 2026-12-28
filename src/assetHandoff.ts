@@ -62,6 +62,18 @@ export async function restorePendingAssetForEditor(
   }
 }
 
+export async function getRecoveredAssetsForEditor(target: AssetEditorTarget): Promise<Partial<PendingEditorAsset>[]> {
+  const items = await loadLocalProject<unknown>(RECOVERY_KEY_PREFIX + target);
+  return Array.isArray(items) ? items.filter(item => Boolean(item && typeof item === "object")) as Partial<PendingEditorAsset>[] : [];
+}
+
+export async function removeRecoveredAssetForEditor(target: AssetEditorTarget, index: number): Promise<void> {
+  await updateLocalProject<Partial<PendingEditorAsset>[]>(RECOVERY_KEY_PREFIX + target, current => {
+    const items = Array.isArray(current) ? current : [];
+    return items.filter((_, itemIndex) => itemIndex !== index);
+  });
+}
+
 export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<File | null> {
   let item: Partial<PendingEditorAsset> | null;
   try {
