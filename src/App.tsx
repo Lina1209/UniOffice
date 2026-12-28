@@ -14,6 +14,7 @@ import type { AssetEditorTarget } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
 import { sanitizeWriterHtml } from "./sanitizeWriterHtml";
+import { requireWriterReady as checkWriterReady } from "./writerReadiness";
 
 type ModuleId = "writer" | "layout" | "pdf" | "vector" | "photo" | "library";
 const modules: { id: ModuleId; name: string; subtitle: string; icon: typeof FileText }[] = [
@@ -50,7 +51,7 @@ function inlineRuns(node:Node,TextRunCtor:new (options:any)=>TextRun):TextRun[]{
  return runs.length?runs:[new TextRunCtor("")];
 }
 export default function App(){
- function requireWriterStorageReady(){if(writerStorageReady)return true;setNotice("Дождитесь завершения восстановления документа.");return false}
+ function requireWriterStorageReady(){return checkWriterReady(writerStorageReady,()=>setNotice("Дождитесь завершения восстановления документа."))}
  const [active,setActive]=useState<ModuleId>("writer"),[content,setContent]=useState(()=>localStorage.getItem("unioffice-document")||starter),[title,setTitle]=useState("Без названия"),[saved,setSaved]=useState(true),[sidebar,setSidebar]=useState(true),[notice,setNotice]=useState(""),[pageMargin,setPageMargin]=useState(()=>Number(localStorage.getItem("unioffice-page-margin"))||20),[pageSize,setPageSize]=useState<"A4"|"A5"|"Letter">("A4"),[pageOrientation,setPageOrientation]=useState<"portrait"|"landscape">("portrait"),[writerStorageReady,setWriterStorageReady]=useState(false),[writerSaveStatus,setWriterSaveStatus]=useState("Восстановление…");
  const editor=useRef<HTMLDivElement>(null),docxInput=useRef<HTMLInputElement>(null),imageInput=useRef<HTMLInputElement>(null),nativeInput=useRef<HTMLInputElement>(null);
  useEffect(()=>{const consumeWriter=async()=>{const file=await consumeAssetForEditor("writer");if(file){if(file.type.startsWith("image/"))insertImage(file);else if(/\.uniwriter\.json$/i.test(file.name))void openNativeProject(file);else void importTextFile(file);}};const navigate=(event:Event)=>{const target=(event as CustomEvent<{target:AssetEditorTarget}>).detail?.target;if(target==="photo"||target==="vector"||target==="layout"||target==="writer"||target==="pdf"){setActive(target);if(target==="writer"&&writerStorageReady)window.setTimeout(()=>{void consumeWriter();},0);}};window.addEventListener("unioffice:navigate-editor",navigate);return()=>window.removeEventListener("unioffice:navigate-editor",navigate);},[writerStorageReady]);
