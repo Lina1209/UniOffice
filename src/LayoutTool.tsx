@@ -7,6 +7,7 @@ import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
 import { isValidLayoutProject } from "./layoutProjectValidation";
+import { clampLayoutPosition, getLayoutPageDimensions } from "./layoutGeometry";
 import "./tools.css";
 
 type Block = { id:number; type:"text"|"image"; text:string; src?:string; imageFit?:"contain"|"cover"|"fill"; x:number; y:number; width:number; height:number; page:number; fontSize:number; color:string; align:"left"|"center"|"right"; fontFamily?:string; fontWeight?: "normal"|"bold"; fontStyle?: "normal"|"italic" };
@@ -40,7 +41,7 @@ export default function LayoutTool(){
  const imageInput=useRef<HTMLInputElement>(null);
 
  const active=blocks.find(b=>b.id===selected);
- const pageDimensions=()=>{const sizes={A4:[595,842],A5:[420,595],Letter:[612,792]} as const;const [w,h]=sizes[pageSize];return pageOrientation==="landscape"?{width:h,height:w}:{width:w,height:h}};
+ const pageDimensions=()=>getLayoutPageDimensions(pageSize,pageOrientation);
  const projectData=()=>({format:"unilayout-project-v1",title:projectTitle,blocks,pageCount,columns,bleedInset,marginInset,pageSize,pageOrientation,updatedAt:new Date().toISOString()});
  useEffect(()=>{let cancelled=false;(async()=>{try{const saved=await loadLocalProject<any>("unilayout:current");if(cancelled)return;if(isValidLayoutProject(saved)){blockIdCounter.current=Math.max(blockIdCounter.current,...saved.blocks.map((block:any)=>block.id+1));setBlocks(saved.blocks);setPageCount(Math.max(1,Number(saved.pageCount)||1));setPage(1);setColumns([1,2,3].includes(saved.columns)?saved.columns:1);setPageSize(["A4","A5","Letter"].includes(saved.pageSize)?saved.pageSize:"A4");setPageOrientation(saved.pageOrientation==="landscape"?"landscape":"portrait");setBleedInset(Number.isFinite(saved.bleedInset)?Math.max(0,Math.min(120,saved.bleedInset)):18);setMarginInset(Number.isFinite(saved.marginInset)?Math.max(0,Math.min(160,saved.marginInset)):42);setProjectTitle(typeof saved.title==="string"?saved.title:"Без названия");setSaveState("Восстановлен предыдущий проект");}else setSaveState("Новый проект");}catch{setSaveState("Автосохранение недоступно");}finally{if(!cancelled)setReady(true)}})();return()=>{cancelled=true}},[]);
  useEffect(()=>{if(!ready)return;setSaveState("Сохранение…");const timer=window.setTimeout(()=>{saveLocalProject("unilayout:current",projectData()).then(()=>setSaveState("Сохранено автоматически")).catch(()=>setSaveState("Не удалось сохранить автоматически"));},650);return()=>window.clearTimeout(timer)},[ready,blocks,pageCount,columns,projectTitle,bleedInset,marginInset,pageSize,pageOrientation]);
@@ -170,7 +171,8 @@ export default function LayoutTool(){
  function duplicatePage(){
   const nextPage=pageCount+1;
   const source=blocks.filter(block=>block.page===page);
-  const copies=source.map(block=>({...block,id:nextBlockId(),page:nextPage,x:Math.min(595-block.width,block.x+8),y:Math.min(842-block.height,block.y+8)}));
+  const dimensions=pageDimensions();
+  const copies=source.map(block=>({...block,id:nextBlockId(),page:nextPage,...clampLayoutPosition(block.x,block.y,block.width,block.height,dimensions.width,dimensions.height,8)}));
   setBlocks(current=>[...current,...copies]);setPageCount(nextPage);setPage(nextPage);setSelected(copies[0]?.id||0);
  }
  function deleteCurrentPage(){
@@ -181,7 +183,8 @@ export default function LayoutTool(){
  }
  function duplicateSelectedBlock(){
   if(!active||active.page!==page)return;
-  const copy={...active,id:nextBlockId(),x:Math.min(595-active.width,active.x+14),y:Math.min(842-active.height,active.y+14)};
+  const dimensions=pageDimensions();
+  const copy={...active,id:nextBlockId(),...clampLayoutPosition(active.x,active.y,active.width,active.height,dimensions.width,dimensions.height,14)};
   setBlocks(current=>[...current,copy]);setSelected(copy.id);
  }
  function changeStack(direction:"forward"|"backward"){
@@ -328,8 +331,8 @@ export default function LayoutTool(){
       <label>Цвет текста<input type="color" value={active.color} onChange={e=>patch(active.id,{color:e.target.value})}/></label>
       <label>Выравнивание<select className="tool-select" value={active.align} onChange={e=>patch(active.id,{align:e.target.value as Block["align"]})}><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
      </>:<><p>Изображение: {active.text}</p><label>Вписывание изображения<select className="tool-select" value={active.imageFit||"contain"} onChange={e=>patch(active.id,{imageFit:e.target.value as Block["imageFit"]})}><option value="contain">Вписать целиком</option><option value="cover">Заполнить рамку</option><option value="fill">Растянуть по рамке</option></select></label></>}
-     <label>Позиция X<input type="number" min="0" max="595" value={Math.round(active.x)} onChange={e=>patch(active.id,{x:Math.max(0,Math.min(595-active.width,Number(e.target.value)||0))})}/></label>
-     <label>Позиция Y<input type="number" min="0" max="842" value={Math.round(active.y)} onChange={e=>patch(active.id,{y:Math.max(0,Math.min(842-active.height,Number(e.target.value)||0))})}/></label>
+     <label>Позиция X<input type="number" min="0" max={Math.max(0,pageDimensions().width-active.width)} value={Math.round(active.x)} onChange={e=>patch(active.id,{x:Math.max(0,Math.min(pageDimensions().width-active.width,Number(e.target.value)||0))})}/></label>
+     <label>Позиция Y<input type="number" min="0" max={Math.max(0,pageDimensions().height-active.height)} value={Math.round(active.y)} onChange={e=>patch(active.id,{y:Math.max(0,Math.min(pageDimensions().height-active.height,Number(e.target.value)||0))})}/></label>
      <label className="layout-ratio-lock"><input type="checkbox" checked={lockRatio} onChange={e=>setLockRatio(e.target.checked)}/> Сохранять пропорции при изменении размера</label>
      <label>Ширина (px)<input type="number" min="40" max="540" value={active.width} onChange={e=>patch(active.id,{width:Math.max(40,Math.min(540,Number(e.target.value)||40))})}/></label>
      <label>Высота (px)<input type="number" min="20" max="800" value={active.height} onChange={e=>patch(active.id,{height:Math.max(20,Math.min(800,Number(e.target.value)||20))})}/></label>
