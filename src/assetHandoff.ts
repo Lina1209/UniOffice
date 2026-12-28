@@ -1,4 +1,4 @@
-import { saveLocalProject, takeLocalProject } from "./projectStorage";
+import { saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
 
 export type AssetEditorTarget = "photo" | "vector" | "layout" | "writer" | "pdf";
 
@@ -11,6 +11,7 @@ export type PendingEditorAsset = {
 
 const PENDING_KEY_PREFIX = "unioffice:pending-editor-asset:v2:";
 const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const RECOVERY_KEY_PREFIX = "unioffice:pending-editor-asset:recovery:v1:";
 const pendingKeyFor = (target: AssetEditorTarget) => PENDING_KEY_PREFIX + target;
 const MAX_HANDOFF_BYTES = 100 * 1024 * 1024;
 const MAX_HANDOFF_DATA_CHARS = 140 * 1024 * 1024;
@@ -38,6 +39,26 @@ export async function queueAssetForEditor(target: AssetEditorTarget, asset: Pend
     window.dispatchEvent(new CustomEvent("unioffice:navigate-editor", { detail: { target } }));
   } catch {
     throw new Error("Файл сохранён для передачи, но редактор не открылся. Переключитесь в нужный редактор и повторите.");
+  }
+}
+
+export async function restorePendingAssetForEditor(
+  target: AssetEditorTarget,
+  item: Partial<PendingEditorAsset>
+): Promise<void> {
+  let restoredToPending = false;
+  await updateLocalProject<Partial<PendingEditorAsset>>(pendingKeyFor(target), current => {
+    if (current === null) {
+      restoredToPending = true;
+      return item;
+    }
+    return current;
+  });
+  if (!restoredToPending) {
+    await updateLocalProject<Partial<PendingEditorAsset>[]>(
+      RECOVERY_KEY_PREFIX + target,
+      current => [...(Array.isArray(current) ? current : []).slice(-9), item]
+    );
   }
 }
 
@@ -97,7 +118,7 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
     return new File([blob], item.name, { type: mime });
   } catch {
     // Restore malformed or undecodable data so the user can retry or recover it.
-    try { await saveLocalProject(pendingKeyFor(target), item); } catch { /* keep the original error path quiet */ }
+    try { await restorePendingAssetForEditor(target, item); } catch { /* keep the original error path quiet */ }
     return null;
   }
 }
