@@ -22,6 +22,14 @@ describe("projectStorage", () => {
     await expect(loadLocalProject("writer:test")).resolves.toEqual(project);
   });
 
+  it("keeps the newest value when several autosaves are requested concurrently", async () => {
+    const writes = Array.from({ length: 30 }, (_, version) =>
+      saveLocalProject("writer:autosave", { version })
+    );
+    await Promise.all(writes);
+    await expect(loadLocalProject<{ version: number }>("writer:autosave")).resolves.toEqual({ version: 29 });
+  });
+
   it("serializes concurrent updates without losing changes", async () => {
     await saveLocalProject("counter", { value: 0 });
     await Promise.all(
@@ -40,6 +48,20 @@ describe("projectStorage", () => {
     await expect(loadLocalProject("handoff")).resolves.toEqual({ target: "photo", name: "portrait.png" });
     await expect(takeLocalProject<{ target: string; name: string }>("handoff", value => value?.target === "photo")).resolves.toEqual({ target: "photo", name: "portrait.png" });
     await expect(loadLocalProject("handoff")).resolves.toBeNull();
+  });
+
+
+  it("orders updates and takes with saves for the same key", async () => {
+    await saveLocalProject("mixed-writes", { value: 0 });
+    const update = updateLocalProject<{ value: number }>("mixed-writes", current => ({ value: (current?.value ?? 0) + 1 }));
+    const save = saveLocalProject("mixed-writes", { value: 10 });
+    await Promise.all([update, save]);
+    await expect(loadLocalProject("mixed-writes")).resolves.toEqual({ value: 10 });
+
+    const take = takeLocalProject<{ value: number }>("mixed-writes");
+    const laterSave = saveLocalProject("mixed-writes", { value: 20 });
+    await Promise.all([take, laterSave]);
+    await expect(loadLocalProject("mixed-writes")).resolves.toEqual({ value: 20 });
   });
 
   it("does not overwrite a record when an update callback fails", async () => {
