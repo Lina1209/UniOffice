@@ -1,4 +1,10 @@
 const MAX_PHOTO_IMAGE_SOURCE_LENGTH = 30 * 1024 * 1024;
+export const MAX_PHOTO_IMPORT_FILE_SIZE = 20 * 1024 * 1024;
+
+/** Reject oversized or invalid File.size values before reading image bytes into memory. */
+export function isPhotoImageFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size >= 0 && size <= MAX_PHOTO_IMPORT_FILE_SIZE;
+}
 const PHOTO_IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/i;
 
 /** Accept only bounded, canonical embedded image data; reject remote URLs and active SVG payloads. */
