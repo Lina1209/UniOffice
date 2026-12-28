@@ -39,14 +39,10 @@ export function isValidSharedAssetRecord(value: unknown): value is SharedAssetRe
 }
 
 export function getSharedAssetTotalSize(value: unknown): number {
-  if (!Array.isArray(value)) return Number.POSITIVE_INFINITY;
-  let total = 0;
-  for (const item of value) {
-    if (!isValidSharedAssetRecord(item)) return Number.POSITIVE_INFINITY;
-    total += item.size;
-    if (!Number.isSafeInteger(total) || total > MAX_SHARED_ASSET_TOTAL_BYTES) {
-      return Number.POSITIVE_INFINITY;
-    }
-  }
-  return total;
+  if (!Array.isArray(value)) return 0;
+  return value.reduce((total, item) => {
+    if (!isValidSharedAssetRecord(item)) return total;
+    const next = total + item.size;
+    return Number.isSafeInteger(next) ? next : Number.POSITIVE_INFINITY;
+  }, 0);
 }
