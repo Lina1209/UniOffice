@@ -9,6 +9,8 @@ export type PendingEditorAsset = {
   data: string;
 };
 
+export type RecoveredEditorAsset = Partial<PendingEditorAsset> & { recoveryId: string };
+
 const PENDING_KEY_PREFIX = "unioffice:pending-editor-asset:v2:";
 const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
 const RECOVERY_KEY_PREFIX = "unioffice:pending-editor-asset:recovery:v1:";
@@ -55,22 +57,27 @@ export async function restorePendingAssetForEditor(
     return current;
   });
   if (!restoredToPending) {
-    await updateLocalProject<Partial<PendingEditorAsset>[]>(
+    const recoveryId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await updateLocalProject<RecoveredEditorAsset[]>(
       RECOVERY_KEY_PREFIX + target,
-      current => [...(Array.isArray(current) ? current : []).slice(-9), item]
+      current => [...(Array.isArray(current) ? current : []).slice(-9), { ...item, recoveryId }]
     );
   }
 }
 
-export async function getRecoveredAssetsForEditor(target: AssetEditorTarget): Promise<Partial<PendingEditorAsset>[]> {
+export async function getRecoveredAssetsForEditor(target: AssetEditorTarget): Promise<RecoveredEditorAsset[]> {
   const items = await loadLocalProject<unknown>(RECOVERY_KEY_PREFIX + target);
-  return Array.isArray(items) ? items.filter(item => Boolean(item && typeof item === "object")) as Partial<PendingEditorAsset>[] : [];
+  return Array.isArray(items)
+    ? items.filter((item): item is RecoveredEditorAsset => Boolean(item && typeof item === "object" && typeof (item as RecoveredEditorAsset).recoveryId === "string"))
+    : [];
 }
 
-export async function removeRecoveredAssetForEditor(target: AssetEditorTarget, index: number): Promise<void> {
-  await updateLocalProject<Partial<PendingEditorAsset>[]>(RECOVERY_KEY_PREFIX + target, current => {
+export async function removeRecoveredAssetForEditor(target: AssetEditorTarget, recoveryId: string): Promise<void> {
+  await updateLocalProject<RecoveredEditorAsset[]>(RECOVERY_KEY_PREFIX + target, current => {
     const items = Array.isArray(current) ? current : [];
-    return items.filter((_, itemIndex) => itemIndex !== index);
+    return items.filter(item => item.recoveryId !== recoveryId);
   });
 }
 
