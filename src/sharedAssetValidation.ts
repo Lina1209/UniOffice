@@ -11,6 +11,17 @@ export type SharedAssetRecord = {
 export const MAX_SHARED_ASSET_ITEM_BYTES = 20 * 1024 * 1024;
 export const MAX_SHARED_ASSET_TOTAL_BYTES = 100 * 1024 * 1024;
 
+export function getSharedAssetDataUrlByteSize(data: string): number | null {
+  const match = data.match(/^data:[^,]+;base64,([A-Za-z0-9+/]*={0,2})$/);
+  if (!match) return null;
+  try {
+    const binary = atob(match[1]);
+    return btoa(binary) === match[1] ? binary.length : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isValidSharedAssetRecord(value: unknown): value is SharedAssetRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const asset = value as Partial<SharedAssetRecord>;
@@ -33,12 +44,8 @@ export function isValidSharedAssetRecord(value: unknown): value is SharedAssetRe
   const metadata = match[1].split(";");
   if (metadata.pop()?.toLowerCase() !== "base64" ||
       metadata.join(";").toLowerCase() !== asset.mime.toLowerCase()) return false;
-  try {
-    const binary = atob(match[2]);
-    return binary.length === asset.size && btoa(binary) === match[2];
-  } catch {
-    return false;
-  }
+  const decodedSize = getSharedAssetDataUrlByteSize(asset.data);
+  return decodedSize !== null && decodedSize === asset.size;
 }
 
 export function getSharedAssetTotalSize(value: unknown): number {
