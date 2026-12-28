@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadLocalProject, saveLocalProject, takeLocalProject, updateLocalProject } from "../src/projectStorage";
+import { loadLocalProject, saveLocalProject, takeLocalProject, updateLocalProject, updateLocalProjects } from "../src/projectStorage";
 
 function clearDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -51,4 +51,42 @@ describe("projectStorage", () => {
     ).rejects.toThrow("intentional test failure");
     await expect(loadLocalProject("protected")).resolves.toEqual({ value: "original" });
   });
+
+  it("updates multiple records atomically under concurrent transactions", async () => {
+    await saveLocalProject("pending", { name: "first.pdf" });
+    await saveLocalProject("recovery", []);
+    await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        updateLocalProjects<unknown>(["pending", "recovery"], current => {
+          const pending = current.pending as { name: string } | null;
+          const recovery = current.recovery as { name: string }[] | null;
+          return {
+            pending: { name: `file-${index}.pdf` },
+            recovery: [...(recovery ?? []), ...(pending ? [pending] : [])]
+          };
+        })
+      )
+    );
+
+    const pending = await loadLocalProject<{ name: string }>("pending");
+    const recovery = await loadLocalProject<{ name: string }[]>("recovery");
+    const names = [pending?.name, ...(recovery ?? []).map(item => item.name)].filter(Boolean);
+    expect(names).toHaveLength(12);
+    expect(new Set(names).size).toBe(12);
+  });
+
+  it("rolls back every record when a multi-record update fails", async () => {
+    await saveLocalProject("pending", { name: "keep.pdf" });
+    await saveLocalProject("recovery", [{ name: "older.pdf" }]);
+
+    await expect(
+      updateLocalProjects<unknown>(["pending", "recovery"], () => {
+        throw new Error("intentional multi-record failure");
+      })
+    ).rejects.toThrow("intentional multi-record failure");
+
+    await expect(loadLocalProject("pending")).resolves.toEqual({ name: "keep.pdf" });
+    await expect(loadLocalProject("recovery")).resolves.toEqual([{ name: "older.pdf" }]);
+  });
+
 });
