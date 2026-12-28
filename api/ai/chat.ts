@@ -56,7 +56,9 @@ async function enforceRateLimit(ip:string):Promise<"allowed"|"limited"|"unavaila
   return "allowed";
 }
 function providerFetch(url:string,init:RequestInit,timeoutMs=PROVIDER_TIMEOUT_MS):Promise<Response>{
-  return fetch(url,{...init,signal:AbortSignal.timeout(timeoutMs)});
+  // Never follow redirects from configured upstreams. In particular, an allowlisted
+  // Ollama host must not be able to redirect the server to an internal address.
+  return fetch(url,{...init,redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
 }
 function systemPrompt(module: string, context: string) {
   return `Ты — UniOffice AI, профессиональный помощник внутри редактора UniOffice. Ты работаешь именно в модуле: ${module}.
@@ -141,7 +143,7 @@ export default async function handler(req: any, res: any) {
       let baseUrl: URL;
       try {
         baseUrl = new URL(configuredBase);
-        if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) throw new Error("invalid");
+        if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password || baseUrl.pathname !== "/" || baseUrl.search || baseUrl.hash) throw new Error("invalid");
         // Deployed environments must opt in to a specific HTTPS Ollama host.
         // Local development may still use the default localhost endpoint.
         if (process.env.VERCEL === "1") {
@@ -181,7 +183,7 @@ export default async function handler(req: any, res: any) {
       const key=process.env.GOOGLE_AI_API_KEY;
       if(!key)return res.status(503).json({error:"На сервере не настроен GOOGLE_AI_API_KEY."});
       const contents=[...history,{role:"user",content:message}].map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
-      const upstream=await providerFetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS.google+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:"application/json",maxOutputTokens:3000,temperature:0.35}})});
+      const upstream=await providerFetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS.google+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:"application/json",maxOutputTokens:3000,temperature:0.35}})});
       const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=(data.candidates?.[0]?.content?.parts||[]).map((x:any)=>x.text||"").join("\n");
     }
