@@ -11,11 +11,19 @@ export async function saveFileAs(blob: Blob, suggestedName: string): Promise<Sav
       throw error;
     }
 
-    // Once the user has selected a destination, write failures must be
-    // reported rather than mistaken for a successful save.
+    // Keep the destination's temporary write uncommitted if writing or closing fails.
     const writable = await handle.createWritable();
-    await writable.write(blob);
-    await writable.close();
+    try {
+      await writable.write(blob);
+      await writable.close();
+    } catch (error) {
+      try {
+        await writable.abort?.();
+      } catch {
+        // Preserve the original write/close error for the caller.
+      }
+      throw error;
+    }
     return "saved";
   }
 
