@@ -8,7 +8,7 @@ import { applySvgAncestorTransforms } from "./svgTransforms";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidVectorProject } from "./vectorProjectValidation";
+import { isValidVectorProject, isVectorSvgImportShapeCountAllowed, isVectorSvgPathDataAllowed, isVectorSvgPathTokenCountAllowed } from "./vectorProjectValidation";
 import { createVectorHistoryBaseline } from "./vectorHistory";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
@@ -239,7 +239,7 @@ export default function VectorTool() {
         if (useNodes.length > 500) throw new Error("Слишком много ссылок SVG <use> (максимум 500).");
         for (const use of useNodes) {
           const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
-          const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+          const ref = href.match(/^#([A-Za-z_][\w:.-]*)$/);
           if (!ref) continue;
           const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
           if (!target || target === use || target.localName === "use" || target.localName === "symbol" || target.localName === "svg" || target.querySelector("use")) continue;
@@ -258,6 +258,9 @@ export default function VectorTool() {
         }
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
+        if (!isVectorSvgImportShapeCountAllowed(nodes.length, shapes.length)) {
+          throw new Error("В SVG слишком много объектов. За один импорт можно добавить не более 5 000 объектов и не превысить общий лимит 10 000.");
+        }
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
         type ImportedGradient = { start: string; end: string; stops: { offset: number; color: string; opacity?: number }[]; type: "linear" | "radial"; angle?: number; cx?: number; cy?: number; radius?: number };
         const gradientNodes = new Map<string, Element>();
@@ -322,7 +325,7 @@ export default function VectorTool() {
         });
         const parseClipPolygon = (node: Element): Point[] | undefined => {
           let clipNode: Element | null = node; let reference = ""; while (clipNode && !reference) { const inline = clipNode.getAttribute("style")?.split(";").map(part => part.trim()).find(part => part.startsWith("clip-path:"))?.slice(10).trim(); reference = inline || clipNode.getAttribute("clip-path") || ""; clipNode = clipNode.parentElement; }
-          const match = reference.match(/^url\\(#([^)]+)\\)$/);
+          const match = reference.match(/^url\(#([^)]+)\)$/);
           if (!match) return undefined;
           const clipSource = clipDefinitions.get(match[1]);
           if (!clipSource) return undefined;
@@ -332,9 +335,9 @@ export default function VectorTool() {
           if (useNodes.length > 16) return undefined;
           for (const use of useNodes) {
             const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
-            const ref = href.match(/^#([A-Za-z_][\\w:.-]*)$/);
+            const ref = href.match(/^#([A-Za-z_][\w:.-]*)$/);
             if (!ref) return undefined;
-            const target = xml.querySelector(`[id="${ref[1].replace(/["\\\\]/g, "")}"]`);
+            const target = Array.from(xml.querySelectorAll("[id]")).find(element => element.getAttribute("id") === ref[1]);
             if (!target || target.localName === "use" || target.localName === "clipPath" || target.closest("clipPath")) return undefined;
             const clone = target.cloneNode(true) as Element;
             if (!["rect", "polygon", "circle", "ellipse", "path", "g"].includes(clone.localName)) return undefined;
@@ -358,7 +361,7 @@ export default function VectorTool() {
             if (node.localName === "line") { const x1=attr("x1"),y1=attr("y1"),x2=attr("x2"),y2=attr("y2"); return {x:Math.min(x1,x2),y:Math.min(y1,y2),w:Math.max(1,Math.abs(x2-x1)),h:Math.max(1,Math.abs(y2-y1))}; }
             if (node.localName === "text") { const size=Number(node.getAttribute("font-size")||30); return {x:attr("x"),y:attr("y")-size,w:300,h:Math.max(40,size*1.5)}; }
             if (node.localName === "polygon" || node.localName === "polyline") {
-              const values=(node.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+              const values=(node.getAttribute("points")||"").trim().split(/[\s,]+/).map(Number);
               if(values.length>=4&&values.length%2===0&&values.every(Number.isFinite)){const xs=values.filter((_v,i)=>i%2===0),ys=values.filter((_v,i)=>i%2===1);const x=Math.min(...xs),y=Math.min(...ys);return {x,y,w:Math.max(1,Math.max(...xs)-x),h:Math.max(1,Math.max(...ys)-y)};}
             }
             return {x:attr("x"),y:attr("y"),w:Math.max(1,attr("width",1)),h:Math.max(1,attr("height",1))};
@@ -381,7 +384,12 @@ export default function VectorTool() {
               corners.forEach(corner=>{for(let step=0;step<=8;step++){const angle=corner.start+step*Math.PI/16;addPoint(corner.cx+Math.cos(angle)*rx,corner.cy+Math.sin(angle)*ry);}});
             }
           } else if (primitive.localName === "polygon") {
-            const values=(primitive.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+            const pointsData=primitive.getAttribute("points")||"";
+            if (!isVectorSvgPathDataAllowed(pointsData.length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
+            const values=pointsData.trim().split(/[\s,]+/).map(Number);
+            if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
+            if (!isVectorSvgPathDataAllowed((primitive.getAttribute("points") || "").length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
+            if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
             if(values.length<6||values.length%2||!values.every(Number.isFinite))return undefined;
             for(let i=0;i<values.length;i+=2)addPoint(values[i],values[i+1]);
           } else if (primitive.localName === "circle" || primitive.localName === "ellipse") {
@@ -391,7 +399,12 @@ export default function VectorTool() {
             if(![cx,cy,rx,ry].every(Number.isFinite)||rx<=0||ry<=0)return undefined;
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
           } else if (primitive.localName === "path") {
-            const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            const pathData=primitive.getAttribute("d")||"";
+            if (!isVectorSvgPathDataAllowed(pathData.length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
+            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g)||[];
+            if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
+            if (!isVectorSvgPathDataAllowed((primitive.getAttribute("d") || "").length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
+            if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqSsTtZzAa]/.test(token)))return undefined;
             let command="",x=0,y=0,startX=0,startY=0,i=0,lastCubicX=0,lastCubicY=0,lastQuadraticX=0,lastQuadraticY=0,lastSegmentCommand="";
             while(i<tokens.length){
