@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getSharedAssetDataUrlByteSize,
   getSharedAssetMimeType,
+  hasUnsafeSvgReference,
   getSharedAssetTotalSize,
   isValidSharedAssetRecord,
   MAX_SHARED_ASSET_ITEM_BYTES,
@@ -69,6 +70,13 @@ describe("shared asset validation", () => {
       data: "data:text/html;base64," + btoa("x"),
       size: 1
     }))).toBe(false);
+  });
+
+  it("rejects external SVG URLs and script schemes but keeps local fragment references", () => {
+    expect(hasUnsafeSvgReference("url(https://example.com/image.svg)")).toBe(true);
+    expect(hasUnsafeSvgReference('url("https://example.com/image.svg")')).toBe(true);
+    expect(hasUnsafeSvgReference("url(#local-gradient)")).toBe(false);
+    expect(hasUnsafeSvgReference("javascript:alert(1)")).toBe(true);
   });
 
   it("measures the decoded bytes stored in a transformed SVG data URL", () => {
