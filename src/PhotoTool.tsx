@@ -620,7 +620,10 @@ export default function PhotoTool() {
       selection, polygonSelection, polygonSelectionInverted
     };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-    await saveFileAs(blob, "uniphoto-project.uniphoto.json");
+    try {
+      const result = await saveFileAs(blob, "uniphoto-project.uniphoto.json");
+      setSaveStatus(result === "cancelled" ? "Сохранение проекта отменено" : "Проект UniPhoto сохранён");
+    } catch { setSaveStatus("Не удалось сохранить проект UniPhoto"); }
   }
 
   function loadProject(file: File) {
@@ -714,7 +717,7 @@ export default function PhotoTool() {
     } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
   }
 
-  function exportLayeredSvg(saveToLibrary = false) {
+  async function exportLayeredSvg(saveToLibrary = false) {
     if (!base) return;
     const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     const width=Math.max(1,base.sourceWidth||base.width),height=Math.max(1,base.height||base.width);
@@ -728,8 +731,15 @@ export default function PhotoTool() {
     }).join("");
     const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
     const blob=new Blob([svgText],{type:"image/svg+xml;charset=utf-8"});
-    if(saveToLibrary) void saveBlobToSharedLibrary(blob,"unioffice-photo-layers.svg").then(()=>setSaveStatus("Слои SVG добавлены в общую библиотеку")).catch(error=>window.alert(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."));
-    else void saveFileAs(blob,"unioffice-photo-layers.svg");
+    if(saveToLibrary) {
+      try { await saveBlobToSharedLibrary(blob,"unioffice-photo-layers.svg"); setSaveStatus("Слои SVG добавлены в общую библиотеку"); }
+      catch(error) { setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."); }
+    } else {
+      try {
+        const result = await saveFileAs(blob,"unioffice-photo-layers.svg");
+        setSaveStatus(result === "cancelled" ? "Экспорт слоёв SVG отменён" : "Слои SVG экспортированы");
+      } catch { setSaveStatus("Не удалось экспортировать слои SVG"); }
+    }
   }
   async function saveCompositeToLibrary() {
     const source=canvas.current;
@@ -740,11 +750,14 @@ export default function PhotoTool() {
       setSaveStatus("Сводное изображение добавлено в общую библиотеку");
     } catch(error) { window.alert(error instanceof Error?error.message:"Не удалось сохранить изображение в библиотеку."); }
   }
-  function download(type: "image/png" | "image/jpeg") {
-    canvas.current?.toBlob(blob => {
-      if (!blob) return;
-      void saveFileAs(blob, type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg");
-    }, type, 0.92);
+  async function download(type: "image/png" | "image/jpeg") {
+    const source = canvas.current;
+    if (!source) return;
+    try {
+      const blob = await new Promise<Blob>((resolve,reject) => source.toBlob(value => value ? resolve(value) : reject(new Error("Не удалось подготовить изображение.")), type, 0.92));
+      const result = await saveFileAs(blob, type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg");
+      setSaveStatus(result === "cancelled" ? "Экспорт изображения отменён" : (type === "image/png" ? "PNG экспортирован" : "JPEG экспортирован"));
+    } catch { setSaveStatus("Не удалось экспортировать изображение"); }
   }
 
   return <div className="tool-wrap">
