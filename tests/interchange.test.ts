@@ -176,6 +176,20 @@ describe("interchange packages", () => {
     ).rejects.toThrow("Файл не является корректным пакетом обмена UniOffice.");
   });
 
+  it("rejects invalid file size metadata before parsing", async () => {
+    for (const size of [-1, 0, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      const malformed = { name: "invalid.unioffice.json", size, text: async () => { throw new Error("Must not parse invalid size"); } } as File;
+      await expect(readInterchangePackage(malformed)).rejects.toThrow("Размер пакета UniOffice некорректен");
+    }
+  });
+
+  it("rejects packages with invalid creation timestamps", async () => {
+    const bundle = createInterchangePackage("vector", "Вектор", { format: "univector-project-v1", shapes: [] });
+    const invalid = { ...bundle, createdAt: "not-a-date" };
+    await expect(readInterchangePackage(fileFromText("invalid-date.unioffice.json", JSON.stringify(invalid))))
+      .rejects.toThrow("Файл не является корректным пакетом обмена UniOffice.");
+  });
+
   it("reports malformed JSON with a clear package error", async () => {
     await expect(readInterchangePackage(fileFromText("broken.unioffice.json", "{ invalid json")))
       .rejects.toThrow("Пакет UniOffice повреждён");
