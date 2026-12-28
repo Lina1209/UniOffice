@@ -13,6 +13,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Report resolved package versions
+        run: npm ls --depth=0
+      - name: Check current safe package releases
+        run: npm view pdfjs-dist version && npm view vitest version && npm view react version && npm view react-dom version && npm view vite version && npm view @vitejs/plugin-react version && npm view typescript version && npm view lucide-react version
       - name: npm audit report
         run: npm audit --json
         continue-on-error: true
