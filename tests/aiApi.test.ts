@@ -58,4 +58,33 @@ describe("AI chat API safeguards", () => {
       error: "AI-провайдер не ответил вовремя. Попробуйте ещё раз."
     });
   });
+
+  it("returns a safe gateway error when a provider returns invalid JSON", async () => {
+    const response = responseMock();
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: vi.fn().mockRejectedValue(new SyntaxError("invalid JSON"))
+    }));
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.103"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(502);
+    expect(response.json).toHaveBeenCalledWith({error:"AI-провайдер вернул пустой или некорректный ответ."});
+  });
+
+  it("preserves provider rate-limit status without exposing upstream details", async () => {
+    const response = responseMock();
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 429,
+      json: vi.fn().mockRejectedValue(new SyntaxError("invalid JSON"))
+    }));
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.104"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(429);
+    expect(response.json).toHaveBeenCalledWith({error:"Ошибка DeepSeek API."});
+  });
+
 });
