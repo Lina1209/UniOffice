@@ -1,11 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff";
+import { consumeAssetForEditor, queueAssetForEditor, restorePendingAssetForEditor } from "../src/assetHandoff";
 import { loadLocalProject, saveLocalProject } from "../src/projectStorage";
 import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
 const pendingKey = (target: string) => "unioffice:pending-editor-asset:v2:" + target;
 const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const RECOVERY_KEY = (target: string) => "unioffice:pending-editor-asset:recovery:v1:" + target;
 
 class TestFile extends Blob {
   readonly name: string;
@@ -120,6 +121,34 @@ describe("assetHandoff", () => {
       target: "pdf",
       name: "broken.pdf"
     });
+  });
+
+  it("does not overwrite a newer queued file when restoring a failed handoff", async () => {
+    const newer = {
+      target: "pdf" as const, name: "newer.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,bmV3ZXI="
+    };
+    const failed = {
+      target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,ZmFpbGVk"
+    };
+    await queueAssetForEditor("pdf", newer);
+    await restorePendingAssetForEditor("pdf", failed);
+
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "newer.pdf" });
+    await expect(loadLocalProject<unknown[]>(RECOVERY_KEY("pdf"))).resolves.toMatchObject([
+      { name: "failed.pdf" }
+    ]);
+  });
+
+  it("restores a failed handoff to the pending slot when it is still empty", async () => {
+    const failed = {
+      target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,ZmFpbGVk"
+    };
+    await restorePendingAssetForEditor("pdf", failed);
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "failed.pdf" });
+    await expect(loadLocalProject(RECOVERY_KEY("pdf"))).resolves.toBeNull();
   });
 
   it("moves native projects through the handoff queue for every editor", async () => {
