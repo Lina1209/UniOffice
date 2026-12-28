@@ -5,7 +5,7 @@ import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidPhotoImageSource, isValidPhotoProject } from "./photoProjectValidation";
+import { isPhotoImageFileSizeAllowed, isValidPhotoImageSource, isValidPhotoProject } from "./photoProjectValidation";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -225,6 +225,10 @@ export default function PhotoTool() {
 
 
   function readImage(file: File, isBase: boolean) {
+    if (!isPhotoImageFileSizeAllowed(file.size)) {
+      window.alert("Изображение превышает лимит 20 МБ. Уменьшите файл и повторите импорт.");
+      return;
+    }
     const loadSource = (src: string) => {
       const image = new Image();
       image.onload = () => {

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isValidPhotoImageSource, isValidPhotoProject } from "../src/photoProjectValidation";
+import { isPhotoImageFileSizeAllowed, MAX_PHOTO_IMPORT_FILE_SIZE, isValidPhotoImageSource, isValidPhotoProject } from "../src/photoProjectValidation";
+
+describe("UniPhoto image import size limit", () => {
+  it("accepts files up to 20 MiB and rejects larger or invalid sizes", () => {
+    expect(isPhotoImageFileSizeAllowed(0)).toBe(true);
+    expect(isPhotoImageFileSizeAllowed(MAX_PHOTO_IMPORT_FILE_SIZE)).toBe(true);
+    expect(isPhotoImageFileSizeAllowed(MAX_PHOTO_IMPORT_FILE_SIZE + 1)).toBe(false);
+    expect(isPhotoImageFileSizeAllowed(-1)).toBe(false);
+    expect(isPhotoImageFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPhotoImageFileSizeAllowed(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isPhotoImageFileSizeAllowed(1.5)).toBe(false);
+  });
+});
 
 describe("UniPhoto embedded image validation", () => {
   it("accepts bounded embedded raster images", () => {
