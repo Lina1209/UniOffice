@@ -6,7 +6,7 @@ import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfImportFileSizeAllowed, isPdfProjectFileSizeAllowed, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -178,7 +178,10 @@ export default function PdfTool() {
   }
 
   async function openProjectFile(file: File) {
-    if (file.size > 150 * 1024 * 1024) { setNote("Файл проекта превышает 150 МБ."); return; }
+    if (!isPdfProjectFileSizeAllowed(file.size)) {
+      setNote("Размер проекта UniPDF некорректен или превышает допустимый лимит.");
+      return;
+    }
     try {
       const project = JSON.parse(await file.text());
       if (project?.format !== "unipdf-project-v1" || !isValidPdfProjectNotes(project.notes)) throw new Error("Неподдерживаемый формат проекта UniPDF.");
@@ -197,6 +200,12 @@ export default function PdfTool() {
     const images = Array.from(files).filter(file => ["image/png", "image/jpeg"].includes(file.type));
     if (!images.length) { setNote("Выберите изображения PNG или JPEG."); return; }
     if (images.length > 100) { setNote("За один раз можно добавить не более 100 изображений."); return; }
+    const totalImageBytes = images.reduce((total, file) => total + file.size, 0);
+    if (images.some(file => !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20 * 1024 * 1024) ||
+        totalImageBytes > 100 * 1024 * 1024) {
+      setNote("Каждое изображение должно быть не больше 20 МБ, общий размер — не больше 100 МБ.");
+      return;
+    }
     setBusy(true);
     try {
       const doc = await PDFDocument.create();
@@ -220,6 +229,10 @@ export default function PdfTool() {
   }
 
   async function load(f: File) {
+    if (!isPdfImportFileSizeAllowed(f.size)) {
+      setNote("PDF превышает лимит 120 МБ. Выберите файл меньшего размера.");
+      return;
+    }
     setBusy(true);
     try {
       const b = new Uint8Array(await f.arrayBuffer());
@@ -412,6 +425,10 @@ export default function PdfTool() {
 
   async function merge(f: File) {
     if (!bytes) return;
+    if (f.type !== "application/pdf" || !isPdfImportFileSizeAllowed(f.size) || f.size === 0) {
+      setNote("Для объединения выберите PDF размером до 120 МБ.");
+      return;
+    }
     setBusy(true);
     try {
       const target = await PDFDocument.load(bytes), other = await PDFDocument.load(await f.arrayBuffer());

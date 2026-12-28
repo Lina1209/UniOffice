@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfProjectFileSizeAllowed, MAX_PDF_PROJECT_FILE_SIZE, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
 
 describe("UniPDF native project validation", () => {
   it("decodes canonical embedded PDF bytes", () => {
@@ -28,5 +28,30 @@ describe("UniPDF native project validation", () => {
     expect(isValidPdfProjectNotes(Array.from({ length: 10001 }, (_, i) => ({
       id: String(i), page: 1, text: "x", createdAt: "now"
     })))).toBe(false);
+  });
+});
+
+describe("UniPDF direct import size validation", () => {
+  it("accepts files up to 120 MiB and rejects larger or invalid sizes", async () => {
+    const { isPdfImportFileSizeAllowed, MAX_PDF_IMPORT_FILE_SIZE } = await import("../src/pdfProjectValidation");
+    expect(isPdfImportFileSizeAllowed(0)).toBe(true);
+    expect(isPdfImportFileSizeAllowed(MAX_PDF_IMPORT_FILE_SIZE)).toBe(true);
+    expect(isPdfImportFileSizeAllowed(MAX_PDF_IMPORT_FILE_SIZE + 1)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(-1)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isPdfImportFileSizeAllowed(1.5)).toBe(false);
+  });
+});
+
+
+describe("UniPDF native project file size validation", () => {
+  it("allows the base64-expanded size of a maximum-size PDF project", () => {
+    expect(isPdfProjectFileSizeAllowed(MAX_PDF_PROJECT_FILE_SIZE)).toBe(true);
+    expect(isPdfProjectFileSizeAllowed(MAX_PDF_PROJECT_FILE_SIZE + 1)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(0)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(-1)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(1.5)).toBe(false);
   });
 });
