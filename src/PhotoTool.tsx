@@ -181,11 +181,7 @@ export default function PhotoTool() {
       try {
         const saved = await loadLocalProject<any>("uniphoto:current");
         if (cancelled) return;
-        if (saved?.format === "uniphoto-project-v1" && Array.isArray(saved.layers) && Array.isArray(saved.strokes) &&
-            saved.layers.length > 0 && saved.layers.every((layer: any) => layer && typeof layer.id === "string" &&
-              (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
-              Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
-              (layer.type !== "image" || isValidPhotoImageSource(layer.src)))) {
+        if (isValidPhotoProject(saved)) {
           const validIds = new Set<string>(saved.layers.map((layer: any) => layer.id));
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
