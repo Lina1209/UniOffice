@@ -236,40 +236,63 @@ export default function PdfTool() {
 
   useEffect(() => {
     let active = true;
+    let loadingTask: any = null;
+    let renderTask: any = null;
     (async () => {
       if (!bytes || !canvas.current) return;
       try {
-        const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+        loadingTask = (pdfjs as any).getDocument({ data: bytes.slice() });
+        const doc = await loadingTask.promise;
+        if (!active) return;
         const p = await doc.getPage(page);
+        if (!active) return;
         const viewport = p.getViewport({ scale: 1.25 });
-        const c = canvas.current!, ctx = c.getContext("2d")!;
+        const c = canvas.current, ctx = c?.getContext("2d");
+        if (!c || !ctx || !active) return;
         c.width = viewport.width; c.height = viewport.height;
-        await p.render({ canvasContext: ctx, viewport }).promise;
+        renderTask = p.render({ canvasContext: ctx, viewport });
+        await renderTask.promise;
         if (active) setNote(`Страница ${page} из ${pages}`);
-      } catch { if (active) setNote("Ошибка отображения страницы."); }
+      } catch {
+        if (active) setNote("Ошибка отображения страницы.");
+      }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      try { renderTask?.cancel(); } catch { /* render may already be complete */ }
+      if (loadingTask) void loadingTask.destroy().catch(() => {});
+    };
   }, [bytes, page, pages]);
 
 
   useEffect(() => {
     let active = true;
+    let loadingTask: any = null;
+    const renderTasks = new Set<any>();
     setThumbnails({});
     if (!bytes || !pages) return () => { active = false; };
     (async () => {
       try {
-        const doc = await (pdfjs as any).getDocument({ data: bytes.slice() }).promise;
+        loadingTask = (pdfjs as any).getDocument({ data: bytes.slice() });
+        const doc = await loadingTask.promise;
         const count = Math.min(doc.numPages, 80);
         for (let index = 1; index <= count; index++) {
           if (!active) return;
           const pdfPage = await doc.getPage(index);
+          if (!active) return;
           const viewport = pdfPage.getViewport({ scale: 0.22 });
           const thumb = document.createElement("canvas");
           thumb.width = Math.ceil(viewport.width);
           thumb.height = Math.ceil(viewport.height);
           const context = thumb.getContext("2d");
           if (!context) continue;
-          await pdfPage.render({ canvasContext: context, viewport }).promise;
+          const task = pdfPage.render({ canvasContext: context, viewport });
+          renderTasks.add(task);
+          try {
+            await task.promise;
+          } finally {
+            renderTasks.delete(task);
+          }
           if (active) setThumbnails(current => ({ ...current, [index]: thumb.toDataURL("image/jpeg", 0.72) }));
           thumb.width = 0;
           thumb.height = 0;
@@ -278,7 +301,13 @@ export default function PdfTool() {
         if (active) setNote("Миниатюры страниц не удалось построить.");
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      for (const task of renderTasks) {
+        try { task.cancel(); } catch { /* render may already be complete */ }
+      }
+      if (loadingTask) void loadingTask.destroy().catch(() => {});
+    };
   }, [bytes, pages]);
 
   async function saveCurrentPdfToLibrary() {
