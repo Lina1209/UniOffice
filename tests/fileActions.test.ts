@@ -25,14 +25,32 @@ describe("saveFileAs", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("propagates write failures instead of reporting a successful save", async () => {
+  it("aborts the temporary file when writing fails", async () => {
+    const abort = vi.fn().mockResolvedValue(undefined);
     const write = vi.fn().mockRejectedValue(new Error("Disk full"));
+    const close = vi.fn();
     vi.stubGlobal("window", {
       showSaveFilePicker: vi.fn().mockResolvedValue({
-        createWritable: vi.fn().mockResolvedValue({ write, close: vi.fn() })
+        createWritable: vi.fn().mockResolvedValue({ write, close, abort })
       })
     });
 
     await expect(saveFileAs(new Blob(["data"]), "draft.txt")).rejects.toThrow("Disk full");
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("aborts the temporary file when closing fails", async () => {
+    const abort = vi.fn().mockResolvedValue(undefined);
+    const write = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockRejectedValue(new Error("Close failed"));
+    vi.stubGlobal("window", {
+      showSaveFilePicker: vi.fn().mockResolvedValue({
+        createWritable: vi.fn().mockResolvedValue({ write, close, abort })
+      })
+    });
+
+    await expect(saveFileAs(new Blob(["data"]), "draft.txt")).rejects.toThrow("Close failed");
+    expect(abort).toHaveBeenCalledTimes(1);
   });
 });
