@@ -123,6 +123,14 @@ describe("assetHandoff", () => {
     });
   });
 
+  it("preserves an unconsumed file when another file is queued for the same editor", async () => {
+    await queueAssetForEditor("pdf", { target: "pdf", name: "first.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Zmlyc3Q=" });
+    await queueAssetForEditor("pdf", { target: "pdf", name: "second.pdf", mime: "application/pdf", data: "data:application/pdf;base64,c2Vjb25k" });
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "second.pdf" });
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toMatchObject([{ name: "first.pdf" }]);
+    const received = await consumeAssetForEditor("pdf");
+    expect(received?.name).toBe("second.pdf");
+  });
   it("does not overwrite a newer queued file when restoring a failed handoff", async () => {
     const newer = {
       target: "pdf" as const, name: "newer.pdf", mime: "application/pdf",
