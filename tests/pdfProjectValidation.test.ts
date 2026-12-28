@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePdfProjectBase64, isPdfProjectFileSizeAllowed, MAX_PDF_PROJECT_FILE_SIZE, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfProjectFileSizeAllowed, isPdfSignatureValid, MAX_PDF_PROJECT_FILE_SIZE, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
 
 describe("UniPDF native project validation", () => {
   it("decodes canonical embedded PDF bytes", () => {
@@ -53,5 +53,14 @@ describe("UniPDF native project file size validation", () => {
     expect(isPdfProjectFileSizeAllowed(-1)).toBe(false);
     expect(isPdfProjectFileSizeAllowed(Number.NaN)).toBe(false);
     expect(isPdfProjectFileSizeAllowed(1.5)).toBe(false);
+  });
+});
+
+
+describe("UniPDF file signature validation", () => {
+  it("accepts PDF magic bytes and rejects non-PDF or incomplete headers", () => {
+    expect(isPdfSignatureValid(new TextEncoder().encode("%PDF-"))).toBe(true);
+    expect(isPdfSignatureValid(new TextEncoder().encode("hello"))).toBe(false);
+    expect(isPdfSignatureValid(new Uint8Array([0x25,0x50,0x44,0x46]))).toBe(false);
   });
 });
