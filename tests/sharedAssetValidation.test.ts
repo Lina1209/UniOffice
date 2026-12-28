@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getSharedAssetDataUrlByteSize,
   getSharedAssetMimeType,
   getSharedAssetTotalSize,
   isValidSharedAssetRecord,
@@ -68,6 +69,14 @@ describe("shared asset validation", () => {
       data: "data:text/html;base64," + btoa("x"),
       size: 1
     }))).toBe(false);
+  });
+
+  it("measures the decoded bytes stored in a transformed SVG data URL", () => {
+    const sanitizedSvg = '<svg><rect width="10" height="10"/></svg>';
+    const data = "data:image/svg+xml;base64," + encodeUtf8Base64(sanitizedSvg);
+    expect(getSharedAssetDataUrlByteSize(data)).toBe(new TextEncoder().encode(sanitizedSvg).length);
+    expect(getSharedAssetDataUrlByteSize("data:text/plain,not-base64")).toBeNull();
+    expect(getSharedAssetDataUrlByteSize("data:text/plain;base64,%%%")).toBeNull();
   });
 
   it("normalizes sanitized SVG MIME metadata while preserving other MIME parameters", () => {
