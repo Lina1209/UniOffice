@@ -44,3 +44,9 @@ export const MAX_PDF_IMPORT_FILE_SIZE = 120 * 1024 * 1024;
 export function isPdfImportFileSizeAllowed(size: number): boolean {
   return Number.isSafeInteger(size) && size >= 0 && size <= MAX_PDF_IMPORT_FILE_SIZE;
 }
+
+
+/** Verify the PDF magic bytes before allocating the full file buffer. */
+export function isPdfSignatureValid(header: Uint8Array): boolean {
+  return header.length === 5 && header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46 && header[4] === 0x2d;
+}
