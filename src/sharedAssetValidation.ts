@@ -11,6 +11,10 @@ export type SharedAssetRecord = {
 export const MAX_SHARED_ASSET_ITEM_BYTES = 20 * 1024 * 1024;
 export const MAX_SHARED_ASSET_TOTAL_BYTES = 100 * 1024 * 1024;
 
+export function hasUnsafeSvgReference(value: string): boolean {
+  return /javascript:/i.test(value) || /url\\(\\s*(?:(?!#)[^)])+\\)/i.test(value);
+}
+
 export function getSharedAssetDataUrlByteSize(data: string): number | null {
   const match = data.match(/^data:[^,]+;base64,([A-Za-z0-9+/]*={0,2})$/);
   if (!match) return null;
