@@ -1,5 +1,11 @@
 const MAX_PDF_PROJECT_BYTES = 120 * 1024 * 1024;
 
+export const MAX_PDF_IMPORT_FILE_SIZE = MAX_PDF_PROJECT_BYTES;
+
+export function isPdfImportFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size > 0 && size <= MAX_PDF_IMPORT_FILE_SIZE;
+}
+
 export function decodePdfProjectBase64(value: unknown): Uint8Array | null {
   if (typeof value !== "string" || value.length === 0 ||
       value.length > Math.ceil(MAX_PDF_PROJECT_BYTES / 3) * 4 ||
