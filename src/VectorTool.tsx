@@ -8,7 +8,7 @@ import { applySvgAncestorTransforms } from "./svgTransforms";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidVectorProject } from "./vectorProjectValidation";
+import { isValidVectorProject, isVectorSvgImportShapeCountAllowed, isVectorSvgPathDataAllowed, isVectorSvgPathTokenCountAllowed } from "./vectorProjectValidation";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -236,9 +236,7 @@ export default function VectorTool() {
         }
         const nodes = Array.from(xml.querySelectorAll("rect,circle,ellipse,line,text,polyline,polygon,image"));
         if (!nodes.length) throw new Error("В SVG не найдены поддерживаемые объекты.");
-        const remainingShapeCapacity = 10000 - shapes.length;
-        if (remainingShapeCapacity <= 0) throw new Error("В документе достигнут лимит 10 000 объектов.");
-        if (nodes.length > Math.min(5000, remainingShapeCapacity)) {
+        if (!isVectorSvgImportShapeCountAllowed(nodes.length, shapes.length)) {
           throw new Error("В SVG слишком много объектов. За один импорт можно добавить не более 5 000 объектов и не превысить общий лимит 10 000.");
         }
         const baseId = shapes.reduce((max, shape) => Math.max(max, shape.id), 0);
@@ -365,8 +363,8 @@ export default function VectorTool() {
             }
           } else if (primitive.localName === "polygon") {
             const values=(primitive.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
-            if ((primitive.getAttribute("points") || "").length > 100000) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
-            if (values.length > 20000) throw new Error("SVG-многоугольник содержит слишком много точек.");
+            if (!isVectorSvgPathDataAllowed((primitive.getAttribute("points") || "").length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
+            if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
             if(values.length<6||values.length%2||!values.every(Number.isFinite))return undefined;
             for(let i=0;i<values.length;i+=2)addPoint(values[i],values[i+1]);
           } else if (primitive.localName === "circle" || primitive.localName === "ellipse") {
@@ -377,8 +375,8 @@ export default function VectorTool() {
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
           } else if (primitive.localName === "path") {
             const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
-            if ((primitive.getAttribute("d") || "").length > 100000) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
-            if (tokens.length > 20000) throw new Error("SVG-контур содержит слишком много команд.");
+            if (!isVectorSvgPathDataAllowed((primitive.getAttribute("d") || "").length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
+            if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqSsTtZzAa]/.test(token)))return undefined;
             let command="",x=0,y=0,startX=0,startY=0,i=0,lastCubicX=0,lastCubicY=0,lastQuadraticX=0,lastQuadraticY=0,lastSegmentCommand="";
             while(i<tokens.length){
