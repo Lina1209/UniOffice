@@ -6,7 +6,7 @@ import { saveFileAs } from "./fileActions";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfImportFileSizeAllowed, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import AIAssistant from "./AIAssistant";
 import "./tools.css";
 
@@ -220,6 +220,10 @@ export default function PdfTool() {
   }
 
   async function load(f: File) {
+    if (!isPdfImportFileSizeAllowed(f.size)) {
+      setNote("PDF превышает лимит 120 МБ. Выберите файл меньшего размера.");
+      return;
+    }
     setBusy(true);
     try {
       const b = new Uint8Array(await f.arrayBuffer());
