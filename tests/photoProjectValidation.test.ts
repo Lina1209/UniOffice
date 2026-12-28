@@ -78,7 +78,7 @@ describe("UniPhoto native project validation", () => {
 });
 
 describe("UniPhoto extended payload validation", () => {
-  const project = () => ({
+  const project = (): any => ({
     format: "uniphoto-project-v1",
     layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,aGVsbG8=", x: 0, y: 0, width: 100, opacity: 1, visible: true }],
     strokes: [{ id: "stroke-1", layerId: "base", mode: "brush", points: [{ x: 1, y: 2 }], size: 4, color: "#000000" }]
