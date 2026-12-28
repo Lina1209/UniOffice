@@ -17,7 +17,7 @@ export default function SharedAssetLibrary() {
  const [message,setMessage]=useState("");
  const [recovered,setRecovered]=useState<{target:AssetEditorTarget;items:Partial<PendingEditorAsset>[]}[]>([]);
  const input=useRef<HTMLInputElement>(null);
- useEffect(()=>{let live=true;(async()=>{try{const targets=["photo","vector","layout","writer","pdf"] as AssetEditorTarget[];const [stored,...recovery]=await Promise.all([loadLocalProject<Asset[]>(KEY),...targets.map(target=>getRecoveredAssetsForEditor(target))]);if(live&&Array.isArray(stored))setAssets(stored.filter(isValidSharedAssetRecord));if(live)setRecovered(targets.map((target,index)=>({target,items:recovery[index]})).filter(entry=>entry.items.length>0));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
+ useEffect(()=>{let live=true;(async()=>{try{const targets=["photo","vector","layout","writer","pdf"] as AssetEditorTarget[];const stored=await loadLocalProject<Asset[]>(KEY);if(live&&Array.isArray(stored))setAssets(stored.filter(isValidSharedAssetRecord));const recovery=await Promise.all(targets.map(target=>getRecoveredAssetsForEditor(target).catch(()=>[])));if(live)setRecovered(targets.map((target,index)=>({target,items:recovery[index]})).filter(entry=>entry.items.length>0));}catch{if(live)setMessage("Не удалось открыть локальную библиотеку.");}finally{if(live)setReady(true);}})();return()=>{live=false};},[]);
  const total=useMemo(()=>getSharedAssetTotalSize(assets),[assets]);
  const visible=useMemo(()=>assets.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),[assets,query]);
  async function importFiles(files:FileList|null){
