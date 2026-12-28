@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfFileSizeAllowed, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+
+describe("UniPDF file size limits", () => {
+  it("allows files up to 120 MiB and rejects invalid or oversized sizes", () => {
+    expect(isPdfFileSizeAllowed(0)).toBe(true);
+    expect(isPdfFileSizeAllowed(120 * 1024 * 1024)).toBe(true);
+    expect(isPdfFileSizeAllowed(120 * 1024 * 1024 + 1)).toBe(false);
+    expect(isPdfFileSizeAllowed(-1)).toBe(false);
+    expect(isPdfFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPdfFileSizeAllowed("1024")).toBe(false);
+  });
+});
 
 describe("UniPDF native project validation", () => {
   it("decodes canonical embedded PDF bytes", () => {
