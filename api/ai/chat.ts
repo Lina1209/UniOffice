@@ -96,7 +96,8 @@ export default async function handler(req: any, res: any) {
             options:{temperature:0.35}
           })
         },90000);
-      } catch {
+      } catch (error:any) {
+        if (error?.name === "TimeoutError" || error?.name === "AbortError") return res.status(504).json({error:"Ollama не ответила вовремя. Попробуйте ещё раз."});
         return res.status(502).json({error:"Не удалось подключиться к Ollama. Проверьте, что сервер доступен из Vercel и запущен."});
       }
       const data:any=await upstream.json().catch(()=>({}));
