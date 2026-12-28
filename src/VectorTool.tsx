@@ -362,7 +362,10 @@ export default function VectorTool() {
               corners.forEach(corner=>{for(let step=0;step<=8;step++){const angle=corner.start+step*Math.PI/16;addPoint(corner.cx+Math.cos(angle)*rx,corner.cy+Math.sin(angle)*ry);}});
             }
           } else if (primitive.localName === "polygon") {
-            const values=(primitive.getAttribute("points")||"").trim().split(/[\\s,]+/).map(Number);
+            const pointsData=primitive.getAttribute("points")||"";
+            if (!isVectorSvgPathDataAllowed(pointsData.length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
+            const values=pointsData.trim().split(/[\\s,]+/).map(Number);
+            if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
             if (!isVectorSvgPathDataAllowed((primitive.getAttribute("points") || "").length)) throw new Error("SVG-многоугольник слишком сложный (максимум 100 000 символов).");
             if (!isVectorSvgPathTokenCountAllowed(values.length)) throw new Error("SVG-многоугольник содержит слишком много точек.");
             if(values.length<6||values.length%2||!values.every(Number.isFinite))return undefined;
@@ -374,7 +377,10 @@ export default function VectorTool() {
             if(![cx,cy,rx,ry].every(Number.isFinite)||rx<=0||ry<=0)return undefined;
             for(let i=0;i<48;i++){const angle=i*Math.PI/24;addPoint(cx+Math.cos(angle)*rx,cy+Math.sin(angle)*ry);}
           } else if (primitive.localName === "path") {
-            const tokens=(primitive.getAttribute("d")||"").match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            const pathData=primitive.getAttribute("d")||"";
+            if (!isVectorSvgPathDataAllowed(pathData.length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
+            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if (!isVectorSvgPathDataAllowed((primitive.getAttribute("d") || "").length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
             if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if(!tokens.length||tokens.some(token=>/^[a-zA-Z]$/.test(token)&&!/[MmLlHhVvCcQqSsTtZzAa]/.test(token)))return undefined;
