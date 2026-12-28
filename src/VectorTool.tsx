@@ -379,7 +379,7 @@ export default function VectorTool() {
           } else if (primitive.localName === "path") {
             const pathData=primitive.getAttribute("d")||"";
             if (!isVectorSvgPathDataAllowed(pathData.length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
-            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\d*\.)?\\d+(?:[eE][-+]?\\d+)?/g)||[];
+            const tokens=pathData.match(/[a-zA-Z]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g)||[];
             if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
             if (!isVectorSvgPathDataAllowed((primitive.getAttribute("d") || "").length)) throw new Error("SVG-контур слишком сложный (максимум 100 000 символов на контур).");
             if (!isVectorSvgPathTokenCountAllowed(tokens.length)) throw new Error("SVG-контур содержит слишком много команд.");
