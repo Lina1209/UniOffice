@@ -58,3 +58,12 @@ describe("UniVector native project validation", () => {
     })).toBe(false);
   });
 });
+
+describe("UniVector identifier and rendering validation", () => {
+  it("rejects duplicate ids and invalid optional rendering properties", () => {
+    expect(isValidVectorProject({ format: "univector-project-v1", shapes: [baseShape, { ...baseShape }] })).toBe(false);
+    expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, gradientType: "conic" }] })).toBe(false);
+    expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, rotation: Infinity }] })).toBe(false);
+    expect(isValidVectorProject({ format: "univector-project-v1", shapes: [{ ...baseShape, fontSize: -5 }] })).toBe(false);
+  });
+});
