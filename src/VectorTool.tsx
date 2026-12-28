@@ -9,6 +9,7 @@ import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
 import { isValidVectorProject } from "./vectorProjectValidation";
+import { createVectorHistoryBaseline } from "./vectorHistory";
 
 type Point = { x: number; y: number; smooth?: boolean; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } };
 type Shape = {
@@ -45,6 +46,21 @@ export default function VectorTool() {
   const historyIndex = useRef(0);
   const skipHistory = useRef(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+
+  function cloneShape(shape: Shape): Shape {
+    return { ...shape, points: shape.points?.map(point => ({
+      ...point,
+      handleIn: point.handleIn ? { ...point.handleIn } : undefined,
+      handleOut: point.handleOut ? { ...point.handleOut } : undefined
+    })) };
+  }
+
+  function resetDocumentHistory(nextShapes: Shape[]) {
+    history.current = createVectorHistoryBaseline(nextShapes, cloneShape);
+    historyIndex.current = 0;
+    skipHistory.current = true;
+    setHistoryVersion(value => value + 1);
+  }
 
   useEffect(() => {
     if (skipHistory.current) { skipHistory.current = false; return; }
@@ -141,6 +157,7 @@ export default function VectorTool() {
         if (cancelled) return;
         if (isValidVectorProject(saved)) {
           shapeIdCounter.current=Math.max(shapeIdCounter.current,...saved.shapes.map((shape:any)=>shape.id+1));
+          resetDocumentHistory(saved.shapes);
           setShapes(saved.shapes);
           setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
           setSaveStatus("Восстановлен предыдущий проект");
@@ -181,7 +198,12 @@ export default function VectorTool() {
         const data = JSON.parse(String(reader.result || ""));
         const valid = isValidVectorProject(data);
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
-        shapeIdCounter.current=Math.max(shapeIdCounter.current,...data.shapes.map((shape:any)=>shape.id+1));setShapes(data.shapes); setSelected(null);
+        shapeIdCounter.current=Math.max(shapeIdCounter.current,...data.shapes.map((shape:any)=>shape.id+1));
+        resetDocumentHistory(data.shapes);
+        setShapes(data.shapes);
+        setSelected(null);
+        setSelectedIds([]);
+        setSelectedNode(null);
         setProjectTitle(typeof data.title === "string" ? data.title : "Без названия");
         setSaveStatus("Проект открыт");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось открыть проект."); }
