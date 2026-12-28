@@ -27,9 +27,12 @@ export function isValidSharedAssetRecord(value: unknown): value is SharedAssetRe
 
   // Library records are written as canonical base64 data URLs. Validate the
   // payload and its actual decoded byte count before trusting stored metadata.
-  const match = asset.data.match(/^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/);
-  if (!match || match[1] !== asset.mime ||
+  const match = asset.data.match(/^data:([^,]+),([A-Za-z0-9+/]*={0,2})$/);
+  if (!match ||
       asset.data.length > Math.ceil(MAX_SHARED_ASSET_ITEM_BYTES * 4 / 3) + 2048) return false;
+  const metadata = match[1].split(";");
+  if (metadata.pop()?.toLowerCase() !== "base64" ||
+      metadata.join(";").toLowerCase() !== asset.mime.toLowerCase()) return false;
   try {
     const binary = atob(match[2]);
     return binary.length === asset.size && btoa(binary) === match[2];
