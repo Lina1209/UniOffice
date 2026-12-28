@@ -25,7 +25,7 @@ export async function queueAssetForEditor(target: AssetEditorTarget, asset: Pend
       (/(?:^|;)base64,/i.test(asset.data.slice(0, 256)) &&
         asset.data.length - asset.data.indexOf(",") - 1 > MAX_HANDOFF_BASE64_CHARS) ||
       typeof asset.name !== "string" || !asset.name.trim() || asset.name.length > 255 ||
-      /[\\u0000-\\u001f\\u007f]/.test(asset.name) ||
+      /[\x00-\x1f\x7f]/.test(asset.name) ||
       typeof asset.mime !== "string" || asset.mime.length > 200) {
     throw new Error("Не удалось подготовить материал для выбранного редактора: проверьте файл и его размер.");
   }
