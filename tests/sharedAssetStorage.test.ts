@@ -8,7 +8,7 @@ const KEY = "unioffice:shared-assets:v1";
 class TestFileReader {
   result: string | ArrayBuffer | null = null;
   onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
-  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;\n  onabort: ((event: ProgressEvent<FileReader>) => void) | null = null;
 
   readAsDataURL(blob: Blob) {
     void blob.arrayBuffer().then(buffer => {
@@ -38,7 +38,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("sharedAssetStorage", () => {
-  it("returns the actual collision-safe name and stores each version", async () => {
+  it("rejects when reading a prepared file is aborted", async () => {\n    class AbortedFileReader {\n      onload: ((event: ProgressEvent<FileReader>) => void) | null = null;\n      onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;\n      onabort: ((event: ProgressEvent<FileReader>) => void) | null = null;\n      readAsDataURL() { queueMicrotask(() => this.onabort?.({} as ProgressEvent<FileReader>)); }\n    }\n    vi.stubGlobal("FileReader", AbortedFileReader);\n    await expect(saveBlobToSharedLibrary(new Blob(["data"]), "aborted.txt"))\n      .rejects.toThrow("Чтение подготовленного файла отменено");\n    await expect(loadLocalProject(KEY)).resolves.toBeNull();\n  });\n\n  it("returns the actual collision-safe name and stores each version", async () => {
     const firstName = await saveBlobToSharedLibrary(
       new Blob(["first"], { type: "text/plain" }),
       "notes.txt"
