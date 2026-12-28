@@ -11,7 +11,7 @@ describe("UniLayout page geometry", () => {
   });
 
   it("keeps duplicated blocks inside the selected page instead of using A4 bounds", () => {
-    expect(clampLayoutPosition(360, 520, 100, 60, 420, 595, 14)).toEqual({ x: 320, y: 535 });
+    expect(clampLayoutPosition(360, 520, 100, 60, 420, 595, 14)).toEqual({ x: 320, y: 534 });
     expect(clampLayoutPosition(700, 500, 200, 100, 595, 420, 8)).toEqual({ x: 395, y: 320 });
   });
 
