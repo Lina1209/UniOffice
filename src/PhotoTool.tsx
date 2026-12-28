@@ -182,6 +182,9 @@ export default function PhotoTool() {
         const saved = await loadLocalProject<any>("uniphoto:current");
         if (cancelled) return;
         if (isValidPhotoProject(saved)) {
+          // Restoring a document is not a user edit and must not create an undo entry
+          // for the empty/previous document that was in memory before restoration.
+          skipLayerHistory.current = true;
           const validIds = new Set<string>(saved.layers.map((layer: any) => layer.id));
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
@@ -637,6 +640,9 @@ export default function PhotoTool() {
         if (!isValidPhotoProject(project)) {
           throw new Error("Файл не является корректным проектом UniPhoto или содержит повреждённые данные.");
         }
+        // Opening another project establishes a new history baseline; do not
+        // record the document that was open before this replacement as an undo step.
+        skipLayerHistory.current = true;
         const ids = new Set<string>(project.layers.map((layer: any) => layer.id));
         const safeStrokes = normalizeStrokes(project.strokes, ids);
         const nextLayers = project.layers as Layer[];
