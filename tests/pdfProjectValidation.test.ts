@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePdfProjectBase64, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
+import { decodePdfProjectBase64, isPdfProjectFileSizeAllowed, MAX_PDF_PROJECT_FILE_SIZE, isValidPdfProjectNotes } from "../src/pdfProjectValidation";
 
 describe("UniPDF native project validation", () => {
   it("decodes canonical embedded PDF bytes", () => {
@@ -41,5 +41,17 @@ describe("UniPDF direct import size validation", () => {
     expect(isPdfImportFileSizeAllowed(Number.NaN)).toBe(false);
     expect(isPdfImportFileSizeAllowed(Number.POSITIVE_INFINITY)).toBe(false);
     expect(isPdfImportFileSizeAllowed(1.5)).toBe(false);
+  });
+});
+
+
+describe("UniPDF native project file size validation", () => {
+  it("allows the base64-expanded size of a maximum-size PDF project", () => {
+    expect(isPdfProjectFileSizeAllowed(MAX_PDF_PROJECT_FILE_SIZE)).toBe(true);
+    expect(isPdfProjectFileSizeAllowed(MAX_PDF_PROJECT_FILE_SIZE + 1)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(0)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(-1)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(Number.NaN)).toBe(false);
+    expect(isPdfProjectFileSizeAllowed(1.5)).toBe(false);
   });
 });
