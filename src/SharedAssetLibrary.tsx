@@ -44,7 +44,7 @@ export default function SharedAssetLibrary() {
        })
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
     const storedSize = getSharedAssetDataUrlByteSize(data);
-    if (storedSize === null || storedSize > MAX_SHARED_ASSET_ITEM_BYTES) {
+    if (storedSize === null || storedSize <= 0 || storedSize > MAX_SHARED_ASSET_ITEM_BYTES) {
      setMessage("Не удалось проверить размер подготовленного файла: " + file.name);
      continue;
     }
