@@ -126,11 +126,14 @@ export async function consumeAssetForEditor(target: AssetEditorTarget): Promise<
 
   try {
     if (!validTarget(item.target) || item.target !== target ||
-        typeof item.data !== "string" || typeof item.name !== "string" || !item.name.trim()) {
-      throw new Error("Повреждены данные передачи файла.");
+        typeof item.data !== "string" || item.data.length > MAX_HANDOFF_DATA_CHARS ||
+        typeof item.name !== "string" || !item.name.trim() || item.name.length > 255 ||
+        /[\\x00-\\x1f\\x7f]/.test(item.name) ||
+        (item.mime !== undefined && (typeof item.mime !== "string" || item.mime.length > 200))) {
+      throw new Error("Повреждены данные передачи файла или превышен допустимый размер.");
     }
 
-    const match = item.data.match(/^data:([^,]*),([\s\S]*)$/);
+    const match = item.data.match(/^data:([^,]*),([\\s\\S]*)$/);
     if (!match) throw new Error("Неподдерживаемый формат передаваемого файла.");
 
     const metadata = match[1];
