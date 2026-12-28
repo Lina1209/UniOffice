@@ -39,7 +39,7 @@ describe("UniPhoto native project validation", () => {
   const validProject = () => ({
     format: "uniphoto-project-v1",
     layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,aGVsbG8=", x: 0, y: 0, width: 100, opacity: 1, visible: true }],
-    strokes: [{ id: "stroke-1", layerId: "base", mode: "brush", points: [{ x: 1, y: 2 }], size: 4 }]
+    strokes: [{ id: "stroke-1", layerId: "base", mode: "brush", points: [{ x: 1, y: 2 }], size: 4, color: "#000000" }]
   });
 
   it("accepts a valid native Photo project", () => {
@@ -74,5 +74,39 @@ describe("UniPhoto native project validation", () => {
     const dangling: any = validProject();
     dangling.strokes[0].layerId = "missing";
     expect(isValidPhotoProject(dangling)).toBe(false);
+  });
+});
+
+describe("UniPhoto extended payload validation", () => {
+  const project = () => ({
+    format: "uniphoto-project-v1",
+    layers: [{ id: "base", name: "photo.png", type: "image", src: "data:image/png;base64,aGVsbG8=", x: 0, y: 0, width: 100, opacity: 1, visible: true }],
+    strokes: [{ id: "stroke-1", layerId: "base", mode: "brush", points: [{ x: 1, y: 2 }], size: 4, color: "#000000" }]
+  });
+
+  it("rejects duplicate stroke ids and malformed clipping data", () => {
+    const duplicate = project();
+    duplicate.strokes.push({ ...duplicate.strokes[0] });
+    expect(isValidPhotoProject(duplicate)).toBe(false);
+
+    const invalidClip = project();
+    invalidClip.strokes[0].clip = { x: 0, y: 0, width: -1, height: 20 };
+    expect(isValidPhotoProject(invalidClip)).toBe(false);
+  });
+
+  it("rejects unsafe layer masks and out-of-range adjustments", () => {
+    const invalidMask = project();
+    invalidMask.layers[0].maskRect = { x: 0, y: 0, width: -2, height: 10 };
+    expect(isValidPhotoProject(invalidMask)).toBe(false);
+
+    const invalidAdjustment = project();
+    invalidAdjustment.adjustments = { brightness: 9999 };
+    expect(isValidPhotoProject(invalidAdjustment)).toBe(false);
+  });
+
+  it("rejects malformed undo and redo history snapshots", () => {
+    const invalidHistory = project();
+    invalidHistory.history = { undo: [{ layers: [], strokes: [] }], redo: [] };
+    expect(isValidPhotoProject(invalidHistory)).toBe(false);
   });
 });
