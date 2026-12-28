@@ -14,6 +14,7 @@ const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
 const pendingKeyFor = (target: AssetEditorTarget) => PENDING_KEY_PREFIX + target;
 const MAX_HANDOFF_BYTES = 100 * 1024 * 1024;
 const MAX_HANDOFF_DATA_CHARS = 140 * 1024 * 1024;
+const MAX_HANDOFF_BASE64_CHARS = Math.ceil(MAX_HANDOFF_BYTES / 3) * 4 + 8;
 const validTarget = (value: unknown): value is AssetEditorTarget =>
   value === "photo" || value === "vector" || value === "layout" || value === "writer" || value === "pdf";
 
@@ -21,8 +22,11 @@ export async function queueAssetForEditor(target: AssetEditorTarget, asset: Pend
   if (!validTarget(target) || !asset || asset.target !== target ||
       typeof asset.data !== "string" || !asset.data.startsWith("data:") ||
       asset.data.length > MAX_HANDOFF_DATA_CHARS ||
-      typeof asset.name !== "string" || !asset.name.trim() ||
-      typeof asset.mime !== "string") {
+      (/(?:^|;)base64,/i.test(asset.data.slice(0, 256)) &&
+        asset.data.length - asset.data.indexOf(",") - 1 > MAX_HANDOFF_BASE64_CHARS) ||
+      typeof asset.name !== "string" || !asset.name.trim() || asset.name.length > 255 ||
+      /[\x00-\x1f\x7f]/.test(asset.name) ||
+      typeof asset.mime !== "string" || asset.mime.length > 200) {
     throw new Error("Не удалось подготовить материал для выбранного редактора: проверьте файл и его размер.");
   }
   try {

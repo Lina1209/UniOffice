@@ -19,6 +19,12 @@ describe("UniPDF native project validation", () => {
     expect(isValidPdfProjectNotes([{ id: "n1", page: 1, text: "Заметка", createdAt: "now" }])).toBe(true);
     expect(isValidPdfProjectNotes([{ id: "n1", page: 0, text: "Заметка", createdAt: "now" }])).toBe(false);
     expect(isValidPdfProjectNotes([{ id: "n1", page: 1, text: "x".repeat(10001), createdAt: "now" }])).toBe(false);
+    expect(isValidPdfProjectNotes([{ id: "", page: 1, text: "x", createdAt: "now" }])).toBe(false);
+    expect(isValidPdfProjectNotes([
+      { id: "duplicate", page: 1, text: "first", createdAt: "now" },
+      { id: "duplicate", page: 1, text: "second", createdAt: "now" }
+    ])).toBe(false);
+    expect(isValidPdfProjectNotes([{ id: "n1", page: 1, text: "x", createdAt: "" }])).toBe(false);
     expect(isValidPdfProjectNotes(Array.from({ length: 10001 }, (_, i) => ({
       id: String(i), page: 1, text: "x", createdAt: "now"
     })))).toBe(false);

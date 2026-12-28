@@ -10,21 +10,21 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "docx": "^9.5.1",
-    "lucide-react": "latest",
-    "mammoth": "^1.10.0",
-    "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.4.394",
-    "react": "latest",
-    "react-dom": "latest"
+    "@vitejs/plugin-react": "6.4.0",
+    "docx": "9.21.0",
+    "lucide-react": "1.96.0",
+    "mammoth": "1.13.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "typescript": "latest",
-    "vite": "latest",
-    "fake-indexeddb": "^6.2.4",
-    "vitest": "^3.2.4"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "fake-indexeddb": "6.2.9",
+    "vitest": "5.1.2"
   }
 }

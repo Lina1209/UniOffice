@@ -14,6 +14,50 @@ const ALLOWED: Record<string,string[]> = {
   pdf: ["add_pdf_note"]
 };
 const requestBuckets = new Map<string,{count:number;reset:number}>();
+const PROVIDER_TIMEOUT_MS = 60000;
+const SHARED_LIMIT_SCRIPT = `
+local minute = redis.call("INCR", KEYS[1])
+if minute == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+local daily = redis.call("INCR", KEYS[2])
+if daily == 1 then redis.call("EXPIRE", KEYS[2], ARGV[2]) end
+return {minute, daily}
+`;
+async function enforceRateLimit(ip:string):Promise<"allowed"|"limited"|"unavailable"> {
+  if (process.env.VERCEL === "1") {
+    const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    if (!redisUrl || !redisToken) return "unavailable";
+    try {
+      const endpoint = new URL(redisUrl);
+      if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) return "unavailable";
+      const key = encodeURIComponent(ip || "unknown");
+      const response = await fetch(endpoint.toString(), {
+        method:"POST",
+        headers:{"Authorization":"Bearer " + redisToken,"Content-Type":"application/json"},
+        body:JSON.stringify(["EVAL",SHARED_LIMIT_SCRIPT,"2",`unioffice:ai:minute:${key}`,`unioffice:ai:day:${key}`,"60","86400"]),
+        signal:AbortSignal.timeout(4000)
+      });
+      if (!response.ok) return "unavailable";
+      const payload:any = await response.json().catch(()=>null);
+      const counts = payload?.result;
+      if (!Array.isArray(counts) || counts.length !== 2 || !counts.every((value:any)=>Number.isFinite(Number(value)))) return "unavailable";
+      return Number(counts[0]) > 12 || Number(counts[1]) > 120 ? "limited" : "allowed";
+    } catch {
+      return "unavailable";
+    }
+  }
+  const now = Date.now();
+  if (requestBuckets.size > 5000) {
+    for (const [key,value] of requestBuckets) if (value.reset <= now) requestBuckets.delete(key);
+  }
+  const bucket = requestBuckets.get(ip);
+  if (bucket && bucket.reset > now && bucket.count >= 12) return "limited";
+  if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
+  return "allowed";
+}
+function providerFetch(url:string,init:RequestInit,timeoutMs=PROVIDER_TIMEOUT_MS):Promise<Response>{
+  return fetch(url,{...init,signal:AbortSignal.timeout(timeoutMs)});
+}
 function systemPrompt(module: string, context: string) {
   return `Ты — UniOffice AI, профессиональный помощник внутри редактора UniOffice. Ты работаешь именно в модуле: ${module}.
 Твоя задача — помогать пользователю выполнять работу в редакторе: объяснять инструменты, анализировать текущий материал, писать/улучшать содержимое, предлагать конкретные действия и при явной просьбе готовить действие для применения.
@@ -37,13 +81,17 @@ function parseContent(value: string) {
 }
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Используйте POST." });
-  const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
-  const now = Date.now(); const bucket = requestBuckets.get(ip);
-  if (bucket && bucket.reset > now && bucket.count >= 12) return res.status(429).json({error:"Слишком много запросов. Подождите минуту и попробуйте снова."});
-  if (!bucket || bucket.reset <= now) requestBuckets.set(ip,{count:1,reset:now+60000}); else bucket.count++;
+  // On Vercel use the platform-provided client IP header, not the user-controlled forwarded chain.
+  const clientIp = process.env.VERCEL === "1"
+    ? req.headers?.["x-real-ip"]
+    : (req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress);
+  const ip = String(clientIp || "unknown").split(",")[0].trim().slice(0,128);
+  const limit = await enforceRateLimit(ip);
+  if (limit === "unavailable") return res.status(503).json({error:"AI временно недоступен: серверный общий лимитер не настроен или не отвечает. Администратору нужно подключить Upstash Redis."});
+  if (limit === "limited") return res.status(429).json({error:"Достигнут лимит AI-запросов: не более 12 в минуту и 120 в сутки с одного IP. Попробуйте позже."});
   try {
-    if (typeof req.body === "string" && req.body.length > 65536) return res.status(413).json({error:"Запрос слишком большой."});
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+    if (JSON.stringify(body).length > 65536) return res.status(413).json({error:"Запрос слишком большой."});
     if (!body || typeof body !== "object" || Array.isArray(body)) return res.status(400).json({error:"Некорректный формат запроса."});
     const provider = body.provider as Provider;
     const module = String(body.module || "");
@@ -56,14 +104,14 @@ export default async function handler(req: any, res: any) {
     if (provider === "deepseek") {
       const key = process.env.DEEPSEEK_API_KEY;
       if (!key) return res.status(503).json({error:"На сервере не настроен DEEPSEEK_API_KEY."});
-      const upstream = await fetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:MODELS.deepseek,messages:[{role:"system",content:system},...history,{role:"user",content:message}],response_format:{type:"json_object"},max_tokens:3000,stream:false})});
-      const data:any=await upstream.json(); if(!upstream.ok) return res.status(upstream.status).json({error:data?.error?.message||"Ошибка DeepSeek API."});
+      const upstream = await providerFetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:MODELS.deepseek,messages:[{role:"system",content:system},...history,{role:"user",content:message}],response_format:{type:"json_object"},max_tokens:3000,stream:false})});
+      const data:any=await upstream.json().catch(()=>({})); if(!upstream.ok) return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=data.choices?.[0]?.message?.content||"";
     } else if (provider === "claude") {
       const key = process.env.ANTHROPIC_API_KEY;
       if (!key) return res.status(503).json({error:"На сервере не настроен ANTHROPIC_API_KEY."});
-      const upstream=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json"},body:JSON.stringify({model:MODELS.claude,max_tokens:3000,system,messages:[...history,{role:"user",content:message}]})});
-      const data:any=await upstream.json();if(!upstream.ok)return res.status(upstream.status).json({error:data?.error?.message||"Ошибка Claude API."});
+      const upstream=await providerFetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json"},body:JSON.stringify({model:MODELS.claude,max_tokens:3000,system,messages:[...history,{role:"user",content:message}]})});
+      const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=(data.content||[]).filter((x:any)=>x.type==="text").map((x:any)=>x.text).join("\n");
     } else if (provider === "ollama") {
       const configuredBase = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
@@ -71,16 +119,26 @@ export default async function handler(req: any, res: any) {
       try {
         baseUrl = new URL(configuredBase);
         if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) throw new Error("invalid");
+        // Deployed environments must opt in to a specific HTTPS Ollama host.
+        // Local development may still use the default localhost endpoint.
+        if (process.env.VERCEL === "1") {
+          const allowedHosts = (process.env.OLLAMA_ALLOWED_HOSTS || "")
+            .split(",").map((host:string) => host.trim().toLowerCase()).filter(Boolean);
+          const hostname = baseUrl.hostname.toLowerCase();
+          const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
+          if (baseUrl.protocol !== "https:" || isIpLiteral || !allowedHosts.includes(hostname)) {
+            return res.status(503).json({error:"Ollama не настроена для безопасного доступа. Укажите HTTPS-адрес и добавьте точный домен в OLLAMA_ALLOWED_HOSTS."});
+          }
+        }
       } catch {
         return res.status(503).json({error:"Неверно настроен OLLAMA_BASE_URL. Укажите адрес доступного сервера Ollama."});
       }
       const endpoint = new URL("/api/chat", baseUrl).toString();
       let upstream: Response;
       try {
-        upstream = await fetch(endpoint, {
+        upstream = await providerFetch(endpoint, {
           method:"POST",
           headers:{"content-type":"application/json"},
-          signal:AbortSignal.timeout(90000),
           body:JSON.stringify({
             model:MODELS.ollama,
             stream:false,
@@ -88,21 +146,23 @@ export default async function handler(req: any, res: any) {
             messages:[{role:"system",content:system},...history,{role:"user",content:message}],
             options:{temperature:0.35}
           })
-        });
-      } catch {
+        },90000);
+      } catch (error:any) {
+        if (error?.name === "TimeoutError" || error?.name === "AbortError") return res.status(504).json({error:"Ollama не ответила вовремя. Попробуйте ещё раз."});
         return res.status(502).json({error:"Не удалось подключиться к Ollama. Проверьте, что сервер доступен из Vercel и запущен."});
       }
       const data:any=await upstream.json().catch(()=>({}));
-      if(!upstream.ok)return res.status(upstream.status).json({error:data?.error||"Ошибка сервера Ollama."});
+      if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"Ollama временно ограничила запросы. Попробуйте позже.":"Не удалось получить ответ от сервера Ollama."});
       raw=data.message?.content||"";
     } else {
       const key=process.env.GOOGLE_AI_API_KEY;
       if(!key)return res.status(503).json({error:"На сервере не настроен GOOGLE_AI_API_KEY."});
       const contents=[...history,{role:"user",content:message}].map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
-      const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS.google+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:"application/json",maxOutputTokens:3000,temperature:0.35}})});
-      const data:any=await upstream.json();if(!upstream.ok)return res.status(upstream.status).json({error:data?.error?.message||"Ошибка Google Gemini API."});
+      const upstream=await providerFetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS.google+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:"application/json",maxOutputTokens:3000,temperature:0.35}})});
+      const data:any=await upstream.json().catch(()=>({}));if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:upstream.status===429?"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова.":"Не удалось получить ответ от AI-провайдера."});
       raw=(data.candidates?.[0]?.content?.parts||[]).map((x:any)=>x.text||"").join("\n");
     }
+    if (!raw.trim()) return res.status(502).json({error:"AI-провайдер вернул пустой или некорректный ответ."});
     const result=parseContent(raw);
     let action: any = null;
     if (result && typeof result === "object" && !Array.isArray(result) && result.action && typeof result.action === "object" && !Array.isArray(result.action)) {
@@ -158,6 +218,9 @@ export default async function handler(req: any, res: any) {
     const reply = result && typeof result === "object" && typeof result.reply === "string" ? result.reply : typeof result === "string" ? result : "Готово.";
     return res.status(200).json({reply:reply.slice(0,12000),action,provider,model:MODELS[provider]});
   } catch (error:any) {
-    return res.status(500).json({error:error?.message||"Внутренняя ошибка AI-помощника."});
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      return res.status(504).json({error:"AI-провайдер не ответил вовремя. Попробуйте ещё раз."});
+    }
+    return res.status(500).json({error:"Внутренняя ошибка AI-помощника."});
   }
 }

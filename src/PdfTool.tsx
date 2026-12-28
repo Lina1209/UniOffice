@@ -157,8 +157,8 @@ export default function PdfTool() {
       form.updateFieldAppearances();
       const updated = await doc.save();
       setBytes(updated);
-      await save(updated, fileName.replace(/\\.pdf$/i, "") + "-filled.pdf");
-      setNote("Заполненные поля сохранены в PDF.");
+      const result = await save(updated, fileName.replace(/\\.pdf$/i, "") + "-filled.pdf");
+      setNote(result === "cancelled" ? "Поля заполнены в UniPDF; экспорт файла отменён." : "Заполненные поля сохранены в PDF.");
     } catch { setNote("Не удалось сохранить форму. Проверьте обязательные поля и допустимые варианты."); }
     finally { setBusy(false); }
   }
@@ -171,7 +171,10 @@ export default function PdfTool() {
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const project = { format: "unipdf-project-v1", fileName, page, notes, pdfBase64: btoa(binary) };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-    await saveFileAs(blob, fileName.replace(/\.pdf$/i, "") + ".unipdf.json");
+    try {
+      const result = await saveFileAs(blob, fileName.replace(/\.pdf$/i, "") + ".unipdf.json");
+      setNote(result === "cancelled" ? "Сохранение проекта UniPDF отменено." : "Проект UniPDF сохранён.");
+    } catch { setNote("Не удалось сохранить проект UniPDF."); }
   }
 
   async function openProjectFile(file: File) {
@@ -210,8 +213,8 @@ export default function PdfTool() {
       const name = images.length === 1 ? images[0].name.replace(/\.(png|jpe?g)$/i, "") + ".pdf" : "unioffice-images.pdf";
       setBytes(output); setFileName(name); setPages(images.length); setPage(1);
       setNotes([]); setMatches([]); setMatchIndex(0); setQuery("");
-      await save(output, name);
-      setNote("Создан PDF из " + images.length + " изображений. Каждое изображение размещено на отдельной странице.");
+      const result = await save(output, name);
+      setNote(result === "cancelled" ? "PDF создан и открыт в UniPDF; экспорт файла отменён." : "Создан PDF из " + images.length + " изображений. Каждое изображение размещено на отдельной странице.");
     } catch { setNote("Не удалось создать PDF. Проверьте формат и размер изображений."); }
     finally { setBusy(false); }
   }
@@ -286,7 +289,7 @@ export default function PdfTool() {
 
   async function save(data: Uint8Array, name: string) {
     const blob = new Blob([data as BlobPart], { type: "application/pdf" });
-    await saveFileAs(blob, name);
+    return saveFileAs(blob, name);
   }
 
   async function mutate(fn: (doc: PDFDocument) => Promise<void> | void, name: string) {
@@ -301,8 +304,8 @@ export default function PdfTool() {
       setPages(doc.getPageCount());
       setPage(current => Math.min(current, doc.getPageCount()));
       setMatches([]); setMatchIndex(0);
-      await save(updated, name);
-      setNote("Изменения применены к открытому документу и сохранены в PDF.");
+      const result = await save(updated, name);
+      setNote(result === "cancelled" ? "Изменения применены в UniPDF; экспорт файла отменён." : "Изменения применены к открытому документу и сохранены в PDF.");
     } catch { setNote("Не удалось обработать этот PDF. Возможно, файл имеет ограничения или повреждён."); }
     finally { setBusy(false); }
   }
@@ -324,10 +327,10 @@ export default function PdfTool() {
       await sourcePage.render({ canvasContext: context, viewport }).promise;
       const blob = await new Promise<Blob>((resolve, reject) => output.toBlob(value => value ? resolve(value) : reject(new Error("Не удалось сформировать PNG.")), "image/png"));
       const base = fileName.replace(/\\.pdf$/i, "") || "page";
-      await saveFileAs(blob, base + "-page-" + page + ".png");
+      const result = await saveFileAs(blob, base + "-page-" + page + ".png");
       output.width = 0;
       output.height = 0;
-      setNote("Страница " + page + " экспортирована в PNG.");
+      setNote(result === "cancelled" ? "Экспорт PNG отменён." : "Страница " + page + " экспортирована в PNG.");
     } catch {
       setNote("Не удалось экспортировать страницу в изображение.");
     } finally { setBusy(false); }
@@ -339,7 +342,7 @@ export default function PdfTool() {
     try {
       const source = await PDFDocument.load(bytes), out = await PDFDocument.create();
       const [p] = await out.copyPages(source, [page - 1]); out.addPage(p);
-      await save(await out.save(), "unioffice-page.pdf"); setNote("Страница извлечена.");
+      const result = await save(await out.save(), "unioffice-page.pdf"); setNote(result === "cancelled" ? "Экспорт страницы отменён." : "Страница извлечена.");
     } catch { setNote("Не удалось извлечь страницу."); }
     finally { setBusy(false); }
   }
@@ -371,8 +374,8 @@ export default function PdfTool() {
       const copied = await output.copyPages(source, indices);
       copied.forEach(p => output.addPage(p));
       const name = fileName.replace(/\\.pdf$/i, "") + "-pages-" + indices.length + ".pdf";
-      await save(await output.save(), name);
-      setNote(`Создан отдельный PDF: ${indices.length} стр. (${indices.map(i=>i+1).join(", ")}).`);
+      const result = await save(await output.save(), name);
+      setNote(result === "cancelled" ? "Экспорт выбранных страниц отменён." : `Создан отдельный PDF: ${indices.length} стр. (${indices.map(i=>i+1).join(", ")}).`);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "Не удалось извлечь выбранные страницы.");
     } finally { setBusy(false); }
@@ -387,8 +390,8 @@ export default function PdfTool() {
       copied.forEach(p => target.addPage(p));
       const updated = await target.save();
       setBytes(updated); setPages(target.getPageCount()); setMatches([]); setMatchIndex(0);
-      await save(updated, "unioffice-merged.pdf");
-      setNote("Файлы объединены. Обновлённый документ открыт в UniPDF.");
+      const result = await save(updated, "unioffice-merged.pdf");
+      setNote(result === "cancelled" ? "Файлы объединены в UniPDF; экспорт результата отменён." : "Файлы объединены. Обновлённый документ открыт в UniPDF.");
     } catch { setNote("Не удалось объединить файлы."); }
     finally { setBusy(false); }
   }
@@ -553,8 +556,8 @@ export default function PdfTool() {
       }
       const updated = await doc.save();
       setBytes(updated);
-      await save(updated, fileName.replace(/\\.pdf$/i, "") + "-annotated.pdf");
-      if (formMode === "none") setNote(signatureMode ? "Подпись встроена в PDF." : annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
+      const result = await save(updated, fileName.replace(/\\.pdf$/i, "") + "-annotated.pdf");
+      if (formMode === "none") setNote(result === "cancelled" ? "Изменения применены в UniPDF; сохранение файла отменено." : signatureMode ? "Подпись встроена в PDF." : annotationMode === "highlight" ? "Подсветка добавлена в PDF." : "Текстовый комментарий добавлен в PDF.");
       setAnnotationMode("none");
       setFormMode("none");
       if (signatureMode) { clearSignature(); }
@@ -576,7 +579,7 @@ export default function PdfTool() {
         <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={()=>void saveCurrentPdfToLibrary()} disabled={!bytes||busy}>В общую библиотеку</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
-        <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
+        <button className="tool-btn" onClick={async () => { try { const result = await save(bytes, fileName); setNote(result === "cancelled" ? "Скачивание оригинального PDF отменено." : "Оригинальный PDF экспортирован."); } catch { setNote("Не удалось экспортировать оригинальный PDF."); } }}>Скачать оригинальный PDF</button>
       </div>
       <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />

@@ -18,9 +18,15 @@ export function decodePdfProjectBase64(value: unknown): Uint8Array | null {
 export function isValidPdfProjectNotes(value: unknown): value is Array<{
   id: string; page: number; text: string; createdAt: string;
 }> {
-  return Array.isArray(value) && value.length <= 10000 &&
-    value.every((note: any) => note && typeof note.id === "string" && note.id.length <= 200 &&
-      Number.isSafeInteger(note.page) && note.page > 0 &&
-      typeof note.text === "string" && note.text.length <= 10000 &&
-      typeof note.createdAt === "string" && note.createdAt.length <= 100);
+  if (!Array.isArray(value) || value.length > 10000) return false;
+  const ids = new Set<string>();
+  return value.every((note: any) => {
+    if (!note || typeof note !== "object" || Array.isArray(note) ||
+        typeof note.id !== "string" || !note.id.trim() || note.id.length > 200 || ids.has(note.id) ||
+        !Number.isSafeInteger(note.page) || note.page < 1 ||
+        typeof note.text !== "string" || note.text.length > 10000 ||
+        typeof note.createdAt !== "string" || !note.createdAt.trim() || note.createdAt.length > 100) return false;
+    ids.add(note.id);
+    return true;
+  });
 }

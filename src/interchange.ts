@@ -2,7 +2,7 @@ import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { decodePdfProjectBase64, isValidPdfProjectNotes } from "./pdfProjectValidation";
 import { isValidVectorProject } from "./vectorProjectValidation";
 import { isValidLayoutProject } from "./layoutProjectValidation";
-import { isValidPhotoImageSource } from "./photoProjectValidation";
+import { isValidPhotoProject } from "./photoProjectValidation";
 
 export type InterchangeModule = "writer" | "pdf" | "photo" | "vector" | "layout";
 export type InterchangePackage = {
@@ -38,31 +38,8 @@ export function isValidInterchangeProject(sourceModule: InterchangeModule, value
   }
   if (sourceModule === "vector") return isValidVectorProject(project);
   if (sourceModule === "layout") return isValidLayoutProject(project);
-  if (!Array.isArray(project.layers) || project.layers.length === 0 || project.layers.length > 10000 ||
-      !Array.isArray(project.strokes) || project.strokes.length > 10000) return false;
-  const layerIds = new Set<string>();
-  let hasImageLayer = false;
-  for (const layer of project.layers) {
-    if (!layer || typeof layer !== "object" || typeof layer.id !== "string" ||
-        layer.id.length > 200 || layerIds.has(layer.id) ||
-        typeof layer.name !== "string" || layer.name.length > 500 ||
-        (layer.type !== "image" && layer.type !== "text") ||
-        ![layer.x, layer.y, layer.width, layer.opacity].every(Number.isFinite) ||
-        layer.width <= 0 || layer.width > 20000 || layer.opacity < 0 || layer.opacity > 1 ||
-        typeof layer.visible !== "boolean") return false;
-    layerIds.add(layer.id);
-    if (layer.type === "image") {
-      if (!isValidPhotoImageSource(layer.src)) return false;
-      hasImageLayer = true;
-    }
-    if (layer.type === "text" && (typeof layer.text !== "string" || layer.text.length > 100000)) return false;
-  }
-  if (!hasImageLayer) return false;
-  return project.strokes.every((stroke: any) => stroke && typeof stroke.id === "string" &&
-    stroke.id.length <= 200 && (stroke.mode === "brush" || stroke.mode === "eraser") &&
-    Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
-    stroke.points.every((point: any) => point && Number.isFinite(point.x) && Number.isFinite(point.y)) &&
-    Number.isFinite(stroke.size) && stroke.size > 0 && stroke.size <= 500);
+  if (sourceModule === "photo") return isValidPhotoProject(project);
+  return false;
 }
 
 export function createInterchangePackage(sourceModule: InterchangeModule, title: string, project: Record<string, unknown>): InterchangePackage {

@@ -5,7 +5,7 @@ import AIAssistant from "./AIAssistant";
 import { consumeAssetForEditor } from "./assetHandoff";
 import { saveBlobToSharedLibrary } from "./sharedAssetStorage";
 import { saveInterchangePackageToLibrary } from "./interchange";
-import { isValidPhotoImageSource } from "./photoProjectValidation";
+import { isValidPhotoImageSource, isValidPhotoProject } from "./photoProjectValidation";
 import "./tools.css";
 
 type Stroke = { id: string; points: { x: number; y: number }[]; color: string; size: number; mode: "brush" | "eraser"; opacity?: number; preset?: "soft" | "hard" | "marker" | "pencil"; layerId?: string; clip?: { x: number; y: number; width: number; height: number }; clipPolygon?: {x:number;y:number}[]; clipPolygonInverted?: boolean };
@@ -181,11 +181,7 @@ export default function PhotoTool() {
       try {
         const saved = await loadLocalProject<any>("uniphoto:current");
         if (cancelled) return;
-        if (saved?.format === "uniphoto-project-v1" && Array.isArray(saved.layers) && Array.isArray(saved.strokes) &&
-            saved.layers.length > 0 && saved.layers.every((layer: any) => layer && typeof layer.id === "string" &&
-              (layer.type === "image" || layer.type === "text") && Number.isFinite(layer.x) &&
-              Number.isFinite(layer.y) && Number.isFinite(layer.width) && typeof layer.visible === "boolean" &&
-              (layer.type !== "image" || isValidPhotoImageSource(layer.src)))) {
+        if (isValidPhotoProject(saved)) {
           const validIds = new Set<string>(saved.layers.map((layer: any) => layer.id));
           const safeStrokes = normalizeStrokes(saved.strokes, validIds);
           setLayers(saved.layers);
@@ -272,6 +268,7 @@ export default function PhotoTool() {
     const reader = new FileReader();
     reader.onload = () => loadSource(String(reader.result || ""));
     reader.onerror = () => window.alert("Не удалось прочитать изображение.");
+    reader.onabort = () => window.alert("Чтение изображения отменено.");
     reader.readAsDataURL(file);
   }
 
@@ -620,7 +617,10 @@ export default function PhotoTool() {
       selection, polygonSelection, polygonSelectionInverted
     };
     const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-    await saveFileAs(blob, "uniphoto-project.uniphoto.json");
+    try {
+      const result = await saveFileAs(blob, "uniphoto-project.uniphoto.json");
+      setSaveStatus(result === "cancelled" ? "Сохранение проекта отменено" : "Проект UniPhoto сохранён");
+    } catch { setSaveStatus("Не удалось сохранить проект UniPhoto"); }
   }
 
   function loadProject(file: File) {
@@ -630,30 +630,12 @@ export default function PhotoTool() {
     }
     const reader = new FileReader();
     reader.onerror = () => window.alert("Не удалось прочитать файл проекта.");
+    reader.onabort = () => window.alert("Чтение файла проекта отменено.");
     reader.onload = () => {
       try {
         const project = JSON.parse(String(reader.result || ""));
-        if (project?.format !== "uniphoto-project-v1" || !Array.isArray(project.layers) || !Array.isArray(project.strokes)) {
-          throw new Error("Неподдерживаемый формат проекта.");
-        }
-        const validLayers = project.layers.every((layer: any) =>
-          layer && typeof layer.id === "string" &&
-          (layer.type === "image" || layer.type === "text") &&
-          typeof layer.name === "string" &&
-          (layer.type !== "image" || isValidPhotoImageSource(layer.src)) &&
-          Number.isFinite(layer.x) && Number.isFinite(layer.y) &&
-          Number.isFinite(layer.width) && Number.isFinite(layer.opacity) &&
-          typeof layer.visible === "boolean"
-        );
-        const validStrokes = project.strokes.every((stroke: any) =>
-          stroke && typeof stroke.id === "string" &&
-          (stroke.mode === "brush" || stroke.mode === "eraser") &&
-          Array.isArray(stroke.points) && stroke.points.length <= 200000 &&
-          stroke.points.every((point: any) => Number.isFinite(point.x) && Number.isFinite(point.y)) &&
-          Number.isFinite(stroke.size) && stroke.size > 0
-        );
-        if (!validLayers || !validStrokes || !project.layers.some((layer: any) => layer.type === "image")) {
-          throw new Error("В проекте обнаружены повреждённые данные.");
+        if (!isValidPhotoProject(project)) {
+          throw new Error("Файл не является корректным проектом UniPhoto или содержит повреждённые данные.");
         }
         const ids = new Set<string>(project.layers.map((layer: any) => layer.id));
         const safeStrokes = normalizeStrokes(project.strokes, ids);
@@ -714,7 +696,7 @@ export default function PhotoTool() {
     } catch { window.alert("Не удалось обрезать изображение. Попробуйте уменьшить размер выделения."); }
   }
 
-  function exportLayeredSvg(saveToLibrary = false) {
+  async function exportLayeredSvg(saveToLibrary = false) {
     if (!base) return;
     const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     const width=Math.max(1,base.sourceWidth||base.width),height=Math.max(1,base.height||base.width);
@@ -728,8 +710,15 @@ export default function PhotoTool() {
     }).join("");
     const svgText="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+width+"\" height=\""+height+"\" viewBox=\"0 0 "+width+" "+height+"\">"+content+"</svg>";
     const blob=new Blob([svgText],{type:"image/svg+xml;charset=utf-8"});
-    if(saveToLibrary) void saveBlobToSharedLibrary(blob,"unioffice-photo-layers.svg").then(()=>setSaveStatus("Слои SVG добавлены в общую библиотеку")).catch(error=>window.alert(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."));
-    else void saveFileAs(blob,"unioffice-photo-layers.svg");
+    if(saveToLibrary) {
+      try { await saveBlobToSharedLibrary(blob,"unioffice-photo-layers.svg"); setSaveStatus("Слои SVG добавлены в общую библиотеку"); }
+      catch(error) { setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить SVG в библиотеку."); }
+    } else {
+      try {
+        const result = await saveFileAs(blob,"unioffice-photo-layers.svg");
+        setSaveStatus(result === "cancelled" ? "Экспорт слоёв SVG отменён" : "Слои SVG экспортированы");
+      } catch { setSaveStatus("Не удалось экспортировать слои SVG"); }
+    }
   }
   async function saveCompositeToLibrary() {
     const source=canvas.current;
@@ -740,11 +729,14 @@ export default function PhotoTool() {
       setSaveStatus("Сводное изображение добавлено в общую библиотеку");
     } catch(error) { window.alert(error instanceof Error?error.message:"Не удалось сохранить изображение в библиотеку."); }
   }
-  function download(type: "image/png" | "image/jpeg") {
-    canvas.current?.toBlob(blob => {
-      if (!blob) return;
-      void saveFileAs(blob, type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg");
-    }, type, 0.92);
+  async function download(type: "image/png" | "image/jpeg") {
+    const source = canvas.current;
+    if (!source) return;
+    try {
+      const blob = await new Promise<Blob>((resolve,reject) => source.toBlob(value => value ? resolve(value) : reject(new Error("Не удалось подготовить изображение.")), type, 0.92));
+      const result = await saveFileAs(blob, type === "image/png" ? "unioffice-composite.png" : "unioffice-composite.jpg");
+      setSaveStatus(result === "cancelled" ? "Экспорт изображения отменён" : (type === "image/png" ? "PNG экспортирован" : "JPEG экспортирован"));
+    } catch { setSaveStatus("Не удалось экспортировать изображение"); }
   }
 
   return <div className="tool-wrap">

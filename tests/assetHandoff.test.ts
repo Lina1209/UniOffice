@@ -36,6 +36,16 @@ afterEach(() => {
 });
 
 describe("assetHandoff", () => {
+  it("rejects unsafe filename and MIME metadata before persisting a handoff", async () => {
+    await expect(queueAssetForEditor("writer", {
+      target: "writer", name: "x".repeat(256), mime: "text/plain", data: "data:text/plain,ok"
+    })).rejects.toThrow("проверьте файл и его размер");
+    await expect(queueAssetForEditor("writer", {
+      target: "writer", name: "safe.txt", mime: "x".repeat(201), data: "data:text/plain,ok"
+    })).rejects.toThrow("проверьте файл и его размер");
+    await expect(loadLocalProject(pendingKey("writer"))).resolves.toBeNull();
+  });
+
   it("does not consume a payload intended for another editor", async () => {
     await queueAssetForEditor("photo", {
       target: "photo",

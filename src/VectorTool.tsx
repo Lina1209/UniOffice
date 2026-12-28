@@ -22,6 +22,11 @@ const HEIGHT = 600;
 
 export default function VectorTool() {
   const [shapes, setShapes] = useState<Shape[]>([]);
+  const shapeIdCounter = useRef(Date.now());
+  const nextShapeId = () => {
+    shapeIdCounter.current = Math.max(shapeIdCounter.current + 1, Date.now());
+    return shapeIdCounter.current;
+  };
   const [projectTitle, setProjectTitle] = useState("Без названия");
   const [saveStatus, setSaveStatus] = useState("Новый проект");
   const [storageReady, setStorageReady] = useState(false);
@@ -135,6 +140,7 @@ export default function VectorTool() {
         const saved = await loadLocalProject<any>("univector:current");
         if (cancelled) return;
         if (isValidVectorProject(saved)) {
+          shapeIdCounter.current=Math.max(shapeIdCounter.current,...saved.shapes.map((shape:any)=>shape.id+1));
           setShapes(saved.shapes);
           setProjectTitle(typeof saved.title === "string" ? saved.title : "Без названия");
           setSaveStatus("Восстановлен предыдущий проект");
@@ -163,18 +169,19 @@ export default function VectorTool() {
       canvas: { width: WIDTH, height: HEIGHT }, updatedAt: new Date().toISOString() };
   }
   async function saveInterchangeToLibrary(){try{const savedName=await saveInterchangePackageToLibrary("vector",projectTitle,projectData());setSaveStatus("Пакет сохранён: "+savedName);}catch(error){setSaveStatus(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice");}}
-  async function saveProject() { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus("Файл проекта сохранён"); }
+  async function saveProject() { try { const blob = new Blob([JSON.stringify(projectData(), null, 2)], { type: "application/json" }); const result = await saveFileAs(blob, (projectTitle || "univector-project").replace(/[^a-zа-яё0-9-_]+/gi, "-") + ".univector.json"); setSaveStatus(result === "cancelled" ? "Сохранение отменено" : "Файл проекта сохранён"); } catch { setSaveStatus("Не удалось сохранить проект UniVector"); } }
   async function saveCurrentProject(){try{await saveLocalProject("univector:current",projectData());setSaveStatus("Сохранено");}catch{setSaveStatus("Ошибка сохранения");}}
   function openProject(file: File) {
     if (file.size > 50 * 1024 * 1024) { window.alert("Файл проекта превышает 50 МБ."); return; }
     const reader = new FileReader();
     reader.onerror = () => window.alert("Не удалось прочитать проект.");
+    reader.onabort = () => window.alert("Чтение проекта отменено.");
     reader.onload = () => {
       try {
         const data = JSON.parse(String(reader.result || ""));
         const valid = isValidVectorProject(data);
         if (!valid) throw new Error("Файл не является корректным проектом UniVector.");
-        setShapes(data.shapes); setSelected(null);
+        shapeIdCounter.current=Math.max(shapeIdCounter.current,...data.shapes.map((shape:any)=>shape.id+1));setShapes(data.shapes); setSelected(null);
         setProjectTitle(typeof data.title === "string" ? data.title : "Без названия");
         setSaveStatus("Проект открыт");
       } catch (error) { window.alert(error instanceof Error ? error.message : "Не удалось открыть проект."); }
@@ -188,7 +195,7 @@ export default function VectorTool() {
     return { x: (event.clientX - rect.left) * WIDTH / rect.width, y: (event.clientY - rect.top) * HEIGHT / rect.height };
   }
   function add() {
-    const id = Date.now();
+    const id = nextShapeId();
     const shape: Shape = { id, kind: tool, x: 120, y: 110, w: 170, h: 110, color,
       text: tool === "text" ? "Ваш текст" : undefined,
       points: tool === "curve" ? [{x:130,y:330},{x:250,y:180},{x:390,y:480},{x:520,y:300}] : undefined };
@@ -199,6 +206,7 @@ export default function VectorTool() {
     if (file.size > 20 * 1024 * 1024) { window.alert("SVG-файл превышает 20 МБ."); return; }
     const reader = new FileReader();
     reader.onerror = () => window.alert("Не удалось прочитать SVG.");
+    reader.onabort = () => window.alert("Чтение SVG отменено.");
     reader.onload = () => {
       try {
         const xml = new DOMParser().parseFromString(String(reader.result || ""), "image/svg+xml");
@@ -517,6 +525,7 @@ export default function VectorTool() {
           const members = group ? groupMembers.get(group) : undefined;
           return members && members.length > 1 ? { ...shape, groupId: groupIds.get(group!) } : shape;
         });
+        shapeIdCounter.current=Math.max(shapeIdCounter.current,...importedWithGroups.map(shape=>shape.id+1));
         setShapes(current => [...current, ...importedWithGroups]);
         setSelected(importedWithGroups[0]?.id ?? null);
         // Keep the complete imported artwork selected so it can be moved or
@@ -578,7 +587,7 @@ export default function VectorTool() {
       const canvas = document.createElement("canvas"); canvas.width = WIDTH; canvas.height = HEIGHT;
       const ctx = canvas.getContext("2d"); if (!ctx) return;
       ctx.drawImage(img, 0, 0);
-      canvas.toBlob(blob => { if (!blob) return; void saveFileAs(blob, (projectTitle || "unioffice-vector") + ".png"); }, "image/png");
+      canvas.toBlob(async blob => { if (!blob) { setSaveStatus("Не удалось подготовить PNG"); return; } try { const result=await saveFileAs(blob,(projectTitle||"unioffice-vector")+".png"); setSaveStatus(result==="cancelled"?"Экспорт PNG отменён":"PNG экспортирован"); } catch { setSaveStatus("Не удалось экспортировать PNG"); } }, "image/png");
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -751,7 +760,7 @@ export default function VectorTool() {
   }
   function startFreehand(event: React.PointerEvent<SVGSVGElement>) {
     if (tool !== "freehand" || (event.target as Element).tagName !== "svg") return;
-    const p = pointFromEvent(event), id = Date.now();
+    const p = pointFromEvent(event), id = nextShapeId();
     drawing.current = id; setSelected(id);
     setShapes(items => [...items, { id, kind: "freehand", x: p.x, y: p.y, w: 0, h: 0, color, points: [p] }]);
     svg.current?.setPointerCapture(event.pointerId);
@@ -953,7 +962,7 @@ export default function VectorTool() {
     const sources = shapes.filter(shape => ids.includes(shape.id));
     if (!sources.length) return;
     const idMap = new Map<number, number>();
-    sources.forEach((shape, index) => idMap.set(shape.id, Date.now() + index));
+    sources.forEach(shape => idMap.set(shape.id, nextShapeId()));
     const groupMap = new Map<number, number>();
     sources.forEach(shape => {
       if (shape.groupId && !groupMap.has(shape.groupId)) groupMap.set(shape.groupId, Date.now() + groupMap.size + 100);

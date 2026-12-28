@@ -55,3 +55,11 @@ describe("UniLayout native project validation", () => {
     })).toBe(false);
   });
 });
+
+describe("UniLayout identifier and typography validation", () => {
+  it("rejects duplicate block ids and malformed optional typography", () => {
+    expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [baseBlock, { ...baseBlock }] })).toBe(false);
+    expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [{ ...baseBlock, fontWeight: "heavy" }] })).toBe(false);
+    expect(isValidLayoutProject({ format: "unilayout-project-v1", blocks: [{ ...baseBlock, page: 1.5 }] })).toBe(false);
+  });
+});
