@@ -8,7 +8,7 @@ const KEY="unioffice:shared-assets:v1";
 export async function saveBlobToSharedLibrary(blob:Blob,name:string):Promise<string>{
  if(blob.size>MAX_SHARED_ASSET_ITEM_BYTES)throw new Error("Файл превышает лимит библиотеки 20 МБ.");
  if(!blob.size)throw new Error("Нельзя сохранить пустой файл.");
- const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Не удалось прочитать подготовленный файл."));reader.readAsDataURL(blob);});
+ const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Не удалось прочитать подготовленный файл."));reader.onabort=()=>reject(new Error("Чтение подготовленного файла отменено."));reader.readAsDataURL(blob);});
  const mime=blob.type||"application/octet-stream";
  const type=mime.startsWith("image/")?"Изображение":mime==="application/pdf"?"PDF":"Текст";
  let savedName = name.slice(0,180);
