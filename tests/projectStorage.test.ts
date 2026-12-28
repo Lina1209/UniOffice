@@ -22,6 +22,14 @@ describe("projectStorage", () => {
     await expect(loadLocalProject("writer:test")).resolves.toEqual(project);
   });
 
+  it("keeps the newest value when several autosaves are requested concurrently", async () => {
+    const writes = Array.from({ length: 30 }, (_, version) =>
+      saveLocalProject("writer:autosave", { version })
+    );
+    await Promise.all(writes);
+    await expect(loadLocalProject<{ version: number }>("writer:autosave")).resolves.toEqual({ version: 29 });
+  });
+
   it("serializes concurrent updates without losing changes", async () => {
     await saveLocalProject("counter", { value: 0 });
     await Promise.all(
