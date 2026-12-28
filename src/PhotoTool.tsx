@@ -271,7 +271,8 @@ export default function PhotoTool() {
     }
     const reader = new FileReader();
     reader.onload = () => loadSource(String(reader.result || ""));
-    reader.onerror = () => window.alert("Не удалось прочитать изображение.");\n    reader.onabort = () => window.alert("Чтение изображения отменено.");
+    reader.onerror = () => window.alert("Не удалось прочитать изображение.");
+    reader.onabort = () => window.alert("Чтение изображения отменено.");
     reader.readAsDataURL(file);
   }
 
@@ -632,7 +633,8 @@ export default function PhotoTool() {
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => window.alert("Не удалось прочитать файл проекта.");\n    reader.onabort = () => window.alert("Чтение файла проекта отменено.");
+    reader.onerror = () => window.alert("Не удалось прочитать файл проекта.");
+    reader.onabort = () => window.alert("Чтение файла проекта отменено.");
     reader.onload = () => {
       try {
         const project = JSON.parse(String(reader.result || ""));
