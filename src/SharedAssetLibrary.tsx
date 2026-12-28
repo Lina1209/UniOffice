@@ -3,12 +3,12 @@ import { Download, FileImage, FileText, FolderOpen, Plus, Search, Trash2 } from 
 import { loadLocalProject, updateLocalProject } from "./projectStorage";
 import { queueAssetForEditor } from "./assetHandoff";
 import { readInterchangePackage } from "./interchange";
-import { getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
+import { getSharedAssetDataUrlByteSize, getSharedAssetMimeType, hasUnsafeSvgReference, getSharedAssetTotalSize, isValidSharedAssetRecord, MAX_SHARED_ASSET_ITEM_BYTES, MAX_SHARED_ASSET_TOTAL_BYTES } from "./sharedAssetValidation";
 import { getUniqueSharedAssetName } from "./sharedAssetNames";
 
 type Asset = { id:string; name:string; type:string; mime:string; data:string; size:number; addedAt:string };
 const KEY = "unioffice:shared-assets:v1";
-const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
+const allowed = (file:File) => /^(image\/(png|jpeg|jpg|webp|gif|svg\+xml)|application\/pdf|text\/plain|text\/html|application\/json)$/.test(file.type.split(";")[0].trim().toLowerCase()) || /\.(png|jpe?g|webp|gif|svg|pdf|txt|html?|unioffice\.json|uniwriter\.json|unipdf\.json|uniphoto\.json|univector\.json|unilayout\.json)$/i.test(file.name);
 
 export default function SharedAssetLibrary() {
  const [assets,setAssets]=useState<Asset[]>([]);
@@ -31,25 +31,30 @@ export default function SharedAssetLibrary() {
         const root=xml.documentElement;
         if(xml.querySelector("parsererror")||root.localName!=="svg")throw new Error("Некорректный SVG");
         root.querySelectorAll("script,foreignObject,iframe,object,embed,audio,video").forEach(node=>node.remove());
-        root.querySelectorAll("style").forEach(node=>{if(/@import|url\(\s*(?!#)/i.test(node.textContent||""))node.remove();});
+        root.querySelectorAll("style").forEach(node=>{if(/@import/i.test(node.textContent||"")||hasUnsafeSvgReference(node.textContent||""))node.remove();});
         Array.from([root,...Array.from(root.querySelectorAll("*"))]).forEach(node=>{
          Array.from(node.attributes).forEach(attribute=>{
           const name=attribute.name.toLowerCase(),value=attribute.value.trim();
           if(name.startsWith("on"))node.removeAttribute(attribute.name);
           else if((name==="href"||name==="xlink:href")&&value&&!value.startsWith("#")&&!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value))node.removeAttribute(attribute.name);
-          else if((name==="style" && value.toLowerCase().includes("url(") && !/url\(\s*#/i.test(value)) || value.toLowerCase().includes("javascript:")) node.removeAttribute(attribute.name);
+          else if(hasUnsafeSvgReference(value)) node.removeAttribute(attribute.name);
          });
         });
         return "data:image/svg+xml;base64,"+btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(root))));
        })
      : new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Ошибка чтения файла"));reader.readAsDataURL(file);}));
+    const storedSize = getSharedAssetDataUrlByteSize(data);
+    if (storedSize === null || storedSize <= 0 || storedSize > MAX_SHARED_ASSET_ITEM_BYTES) {
+     setMessage("Не удалось проверить размер подготовленного файла: " + file.name);
+     continue;
+    }
     let savedName=file.name;
     const updated=await updateLocalProject<Asset[]>(KEY,current=>{
      const latest=Array.isArray(current)?current.filter(isValidSharedAssetRecord):[];
      const latestTotal=getSharedAssetTotalSize(latest);
-     if(latestTotal+file.size>MAX_SHARED_ASSET_TOTAL_BYTES)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
+     if(latestTotal+storedSize>MAX_SHARED_ASSET_TOTAL_BYTES)throw new Error("В общей библиотеке недостаточно места. Удалите ненужные материалы.");
      savedName=getUniqueSharedAssetName(file.name,latest.map(item=>item.name));
-     const newAsset:Asset={id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:savedName,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:file.type||"application/octet-stream",data,size:file.size,addedAt:new Date().toISOString()};
+     const newAsset:Asset={id:typeof crypto.randomUUID==="function"?crypto.randomUUID():String(Date.now())+Math.random(),name:savedName,type:/\.(unioffice|uniwriter|unipdf|uniphoto|univector|unilayout)\.json$/i.test(file.name)?"Проект UniOffice":file.type.startsWith("image/")?"Изображение":file.type==="application/pdf"||/\.pdf$/i.test(file.name)?"PDF":"Текст",mime:getSharedAssetMimeType(file.name,file.type),data,size:storedSize,addedAt:new Date().toISOString()};
      return [...latest,newAsset];
     });
     setAssets(updated);
