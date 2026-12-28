@@ -161,4 +161,68 @@ describe("AI chat API safeguards", () => {
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
+  it("fails closed on Vercel when the shared Redis limiter is not configured", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn();
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.121"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ"
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the shared Redis limiter before calling an AI provider", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ok:true,json:vi.fn().mockResolvedValue({result:[1,1]})})
+      .mockResolvedValueOnce({ok:true,status:200,json:vi.fn().mockResolvedValue({
+        choices:[{message:{content:'{"reply":"Готово","action":null}'}}]
+      })});
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.122"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(expect.arrayContaining(["EVAL"]));
+    expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("blocks requests after the shared Redis daily or minute limit", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok:true,json:vi.fn().mockResolvedValue({result:[13,13]})
+    });
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.123"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ"
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(429);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed when the shared Redis limiter is unavailable", async () => {
+    const response = responseMock();
+    const fetchMock = vi.fn().mockRejectedValue(new Error("Redis unavailable"));
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    vi.stubGlobal("fetch", fetchMock);
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.124"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ"
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
 });
