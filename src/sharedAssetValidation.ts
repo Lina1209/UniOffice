@@ -60,6 +60,6 @@ export function getSharedAssetTotalSize(value: unknown): number {
 /** Returns the MIME metadata matching the bytes written to the library data URL. */
 export function getSharedAssetMimeType(fileName: string, fileType: string): string {
   const essence = fileType.split(";")[0].trim().toLowerCase();
-  if (essence === "image/svg+xml" || /\\.svg$/i.test(fileName)) return "image/svg+xml";
+  if (essence === "image/svg+xml" || /\.svg$/i.test(fileName)) return "image/svg+xml";
   return fileType || "application/octet-stream";
 }
