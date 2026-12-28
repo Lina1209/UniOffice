@@ -30,3 +30,10 @@ export function isValidPdfProjectNotes(value: unknown): value is Array<{
     return true;
   });
 }
+
+/** Maximum size for a PDF selected for direct import, checked before reading bytes. */
+export const MAX_PDF_IMPORT_FILE_SIZE = 120 * 1024 * 1024;
+
+export function isPdfImportFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size >= 0 && size <= MAX_PDF_IMPORT_FILE_SIZE;
+}
