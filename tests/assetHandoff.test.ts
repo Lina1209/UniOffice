@@ -150,6 +150,15 @@ describe("assetHandoff", () => {
     await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
     await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
   });
+  it("removes the intended recovery records when removals happen concurrently", async () => {
+    await queueAssetForEditor("pdf", { target: "pdf", name: "current.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Y3VycmVudA==" });
+    await restorePendingAssetForEditor("pdf", { target: "pdf", name: "first.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Zmlyc3Q=" });
+    await restorePendingAssetForEditor("pdf", { target: "pdf", name: "second.pdf", mime: "application/pdf", data: "data:application/pdf;base64,c2Vjb25k" });
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    expect(recovered).toHaveLength(2);
+    await Promise.all(recovered.map(item => removeRecoveredAssetForEditor("pdf", item.recoveryId)));
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
   it("restores a failed handoff to the pending slot when it is still empty", async () => {
     const failed = {
       target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
