@@ -1,4 +1,4 @@
-import { loadLocalProject, saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
+import { saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
 
 export type AssetEditorTarget = "photo" | "vector" | "layout" | "writer" | "pdf";
 
@@ -57,9 +57,7 @@ export async function restorePendingAssetForEditor(
     return current;
   });
   if (!restoredToPending) {
-    const recoveryId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const recoveryId = createRecoveryId();
     await updateLocalProject<RecoveredEditorAsset[]>(
       RECOVERY_KEY_PREFIX + target,
       current => [...(Array.isArray(current) ? current : []).slice(-9), { ...item, recoveryId }]
@@ -67,11 +65,25 @@ export async function restorePendingAssetForEditor(
   }
 }
 
+function createRecoveryId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export async function getRecoveredAssetsForEditor(target: AssetEditorTarget): Promise<RecoveredEditorAsset[]> {
-  const items = await loadLocalProject<unknown>(RECOVERY_KEY_PREFIX + target);
-  return Array.isArray(items)
-    ? items.filter((item): item is RecoveredEditorAsset => Boolean(item && typeof item === "object" && typeof (item as RecoveredEditorAsset).recoveryId === "string"))
-    : [];
+  // Assign IDs to records created by earlier versions so they remain visible and removable.
+  return updateLocalProject<RecoveredEditorAsset[]>(RECOVERY_KEY_PREFIX + target, current => {
+    const items = Array.isArray(current) ? current : [];
+    return items
+      .filter(item => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      .map(item => {
+        const recovered = item as Partial<RecoveredEditorAsset>;
+        return typeof recovered.recoveryId === "string" && recovered.recoveryId
+          ? recovered as RecoveredEditorAsset
+          : { ...recovered, recoveryId: createRecoveryId() } as RecoveredEditorAsset;
+      });
+  });
 }
 
 export async function removeRecoveredAssetForEditor(target: AssetEditorTarget, recoveryId: string): Promise<void> {
