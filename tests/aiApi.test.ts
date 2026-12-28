@@ -84,7 +84,36 @@ describe("AI chat API safeguards", () => {
       provider:"deepseek",module:"writer",message:"Проверь документ",context:"",history:[]
     }}, response);
     expect(response.status).toHaveBeenCalledWith(429);
-    expect(response.json).toHaveBeenCalledWith({error:"Ошибка DeepSeek API."});
+    expect(response.json).toHaveBeenCalledWith({error:"AI-провайдер временно ограничил запросы. Подождите и попробуйте снова."});
+  });
+
+
+  it("normalizes provider server failures to a safe gateway response", async () => {
+    const response = responseMock();
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 500,
+      json: vi.fn().mockResolvedValue({error:{message:"sensitive upstream diagnostic"}})
+    }));
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.105"},body:{
+      provider:"deepseek",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(502);
+    expect(response.json).toHaveBeenCalledWith({error:"Не удалось получить ответ от AI-провайдера."});
+  });
+
+  it("handles malformed Google provider error bodies without throwing", async () => {
+    const response = responseMock();
+    vi.stubEnv("GOOGLE_AI_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 503,
+      json: vi.fn().mockRejectedValue(new SyntaxError("invalid JSON"))
+    }));
+    await handler({method:"POST",headers:{"x-forwarded-for":"198.51.100.106"},body:{
+      provider:"google",module:"writer",message:"Проверь документ",context:"",history:[]
+    }}, response);
+    expect(response.status).toHaveBeenCalledWith(502);
+    expect(response.json).toHaveBeenCalledWith({error:"Не удалось получить ответ от AI-провайдера."});
   });
 
 });
