@@ -65,13 +65,13 @@ describe("UniPhoto native project validation", () => {
   });
 
   it("rejects project records with no image layer or dangling stroke layer references", () => {
-    const noImage = validProject();
+    const noImage: any = validProject();
     noImage.layers[0].type = "text";
     noImage.layers[0].text = "Text";
     delete noImage.layers[0].src;
     expect(isValidPhotoProject(noImage)).toBe(false);
 
-    const dangling = validProject();
+    const dangling: any = validProject();
     dangling.strokes[0].layerId = "missing";
     expect(isValidPhotoProject(dangling)).toBe(false);
   });
