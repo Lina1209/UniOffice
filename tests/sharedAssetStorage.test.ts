@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocalProject } from "../src/projectStorage";
 import { saveBlobToSharedLibrary } from "../src/sharedAssetStorage";
+import { isValidSharedAssetRecord } from "../src/sharedAssetValidation";
 
 const KEY = "unioffice:shared-assets:v1";
 
@@ -50,6 +51,32 @@ describe("sharedAssetStorage", () => {
     await expect(saveBlobToSharedLibrary(new Blob(["data"]), "aborted.txt"))
       .rejects.toThrow("Чтение подготовленного файла отменено");
     await expect(loadLocalProject(KEY)).resolves.toBeNull();
+  });
+
+
+  it("rejects library records whose data URL or declared byte size is inconsistent", () => {
+    const valid = {
+      id: "asset-1", name: "note.txt", type: "Текст", mime: "text/plain",
+      data: "data:text/plain;base64,aGVsbG8=", size: 5,
+      addedAt: "2026-12-28T12:00:00.000Z"
+    };
+    expect(isValidSharedAssetRecord(valid)).toBe(true);
+    expect(isValidSharedAssetRecord({ ...valid, size: 6 })).toBe(false);
+    expect(isValidSharedAssetRecord({ ...valid, data: "data:text/plain;base64,@@@" })).toBe(false);
+    expect(isValidSharedAssetRecord({ ...valid, mime: "image/png" })).toBe(false);
+  });
+
+  it("does not silently discard a corrupted library record during a new save", async () => {
+    const corrupted = [{
+      id: "broken", name: "broken.txt", type: "Текст", mime: "text/plain",
+      data: "data:text/plain;base64,aGVsbG8=", size: 99,
+      addedAt: "2026-12-28T12:00:00.000Z"
+    }];
+    const { saveLocalProject } = await import("../src/projectStorage");
+    await saveLocalProject(KEY, corrupted);
+    await expect(saveBlobToSharedLibrary(new Blob(["new"]), "new.txt"))
+      .rejects.toThrow("повреждённая запись");
+    await expect(loadLocalProject(KEY)).resolves.toEqual(corrupted);
   });
 
   it("returns the actual collision-safe name and stores each version", async () => {
