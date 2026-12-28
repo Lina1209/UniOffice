@@ -13,7 +13,13 @@ export async function saveBlobToSharedLibrary(blob:Blob,name:string):Promise<str
  const type=mime.startsWith("image/")?"Изображение":mime==="application/pdf"?"PDF":"Текст";
  let savedName = name.slice(0,180);
  await updateLocalProject<SharedAsset[]>(KEY,current=>{
-  const assets=Array.isArray(current)?current.filter(isValidSharedAssetRecord):[];
+  if (current !== null && !Array.isArray(current)) {
+   throw new Error("Общая библиотека повреждена. Сохранённые материалы не изменены.");
+  }
+  const assets = current ?? [];
+  if (assets.some(asset => !isValidSharedAssetRecord(asset))) {
+   throw new Error("В общей библиотеке обнаружена повреждённая запись. Сохранённые материалы не изменены.");
+  }
   const total=getSharedAssetTotalSize(assets);
   if(total+blob.size>MAX_SHARED_ASSET_TOTAL_BYTES)throw new Error("В общей библиотеке недостаточно места. Лимит — 100 МБ.");
   savedName = getUniqueSharedAssetName(savedName, assets.map(item=>item.name));
