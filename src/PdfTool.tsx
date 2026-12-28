@@ -213,8 +213,8 @@ export default function PdfTool() {
       const name = images.length === 1 ? images[0].name.replace(/\.(png|jpe?g)$/i, "") + ".pdf" : "unioffice-images.pdf";
       setBytes(output); setFileName(name); setPages(images.length); setPage(1);
       setNotes([]); setMatches([]); setMatchIndex(0); setQuery("");
-      await save(output, name);
-      setNote("Создан PDF из " + images.length + " изображений. Каждое изображение размещено на отдельной странице.");
+      const result = await save(output, name);
+      setNote(result === "cancelled" ? "PDF создан и открыт в UniPDF; экспорт файла отменён." : "Создан PDF из " + images.length + " изображений. Каждое изображение размещено на отдельной странице.");
     } catch { setNote("Не удалось создать PDF. Проверьте формат и размер изображений."); }
     finally { setBusy(false); }
   }
@@ -579,7 +579,7 @@ export default function PdfTool() {
         <button className="tool-btn" onClick={()=>void saveCurrentProject()} disabled={!bytes}>Сохранить</button><button className="tool-btn" onClick={()=>void saveProjectFile()}>Сохранить как…</button>
         <button className="tool-btn" onClick={() => projectInput.current?.click()}>Открыть проект UniPDF</button>
         <button className="tool-btn" onClick={()=>void saveCurrentPdfToLibrary()} disabled={!bytes||busy}>В общую библиотеку</button><button className="tool-btn" onClick={()=>void saveInterchangeToLibrary()}>Пакет UniOffice</button>
-        <button className="tool-btn" onClick={() => void save(bytes, fileName)}>Скачать оригинальный PDF</button>
+        <button className="tool-btn" onClick={async () => { try { const result = await save(bytes, fileName); setNote(result === "cancelled" ? "Скачивание оригинального PDF отменено." : "Оригинальный PDF экспортирован."); } catch { setNote("Не удалось экспортировать оригинальный PDF."); } }}>Скачать оригинальный PDF</button>
       </div>
       <div className="pdf-search-bar">
         <input aria-label="Поиск в PDF" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && searchPdf()} placeholder="Найти текст в документе…" />
