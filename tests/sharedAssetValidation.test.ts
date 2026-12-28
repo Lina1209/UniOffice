@@ -6,6 +6,13 @@ import {
   MAX_SHARED_ASSET_TOTAL_BYTES
 } from "../src/sharedAssetValidation";
 
+const encodeUtf8Base64 = (value: string) => {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+};
+
 const validAsset = (overrides: Record<string, unknown> = {}) => {
   const size = typeof overrides.size === "number" && Number.isSafeInteger(overrides.size) && overrides.size > 0
     ? overrides.size : 1024;
@@ -39,7 +46,7 @@ describe("shared asset validation", () => {
       name: "document.html",
       type: "Текст",
       mime: "text/html;charset=utf-8",
-      data: "data:text/html;charset=utf-8;base64," + btoa("<p>Текст</p>"),
+      data: "data:text/html;charset=utf-8;base64," + encodeUtf8Base64("<p>Текст</p>"),
       size: new TextEncoder().encode("<p>Текст</p>").length
     });
     expect(isValidSharedAssetRecord(html)).toBe(true);
@@ -48,7 +55,7 @@ describe("shared asset validation", () => {
       name: "art.svg",
       type: "Изображение",
       mime: "image/svg+xml;charset=utf-8",
-      data: "data:image/svg+xml;charset=utf-8;base64," + btoa("<svg/>"),
+      data: "data:image/svg+xml;charset=utf-8;base64," + encodeUtf8Base64("<svg/>"),
       size: new TextEncoder().encode("<svg/>").length
     });
     expect(isValidSharedAssetRecord(svg)).toBe(true);
