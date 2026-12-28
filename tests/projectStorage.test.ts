@@ -53,7 +53,6 @@ describe("projectStorage", () => {
   });
 
   it("updates multiple records atomically under concurrent transactions", async () => {
-    await saveLocalProject("pending", { name: "first.pdf" });
     await saveLocalProject("recovery", []);
     await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
