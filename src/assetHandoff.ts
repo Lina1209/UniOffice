@@ -1,4 +1,4 @@
-import { saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
+import { loadLocalProject, saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
 
 export type AssetEditorTarget = "photo" | "vector" | "layout" | "writer" | "pdf";
 
