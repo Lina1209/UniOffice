@@ -1,4 +1,4 @@
-import { saveLocalProject, takeLocalProject, updateLocalProject } from "./projectStorage";
+import { takeLocalProject, updateLocalProject, updateLocalProjects } from "./projectStorage";
 
 export type AssetEditorTarget = "photo" | "vector" | "layout" | "writer" | "pdf";
 
@@ -33,7 +33,16 @@ export async function queueAssetForEditor(target: AssetEditorTarget, asset: Pend
     throw new Error("Не удалось подготовить материал для выбранного редактора: проверьте файл и его размер.");
   }
   try {
-    await saveLocalProject(pendingKeyFor(target), { ...asset, target });
+    const pendingKey = pendingKeyFor(target);
+    const recoveryKey = RECOVERY_KEY_PREFIX + target;
+    await updateLocalProjects<unknown>([pendingKey, recoveryKey], current => {
+      const existing = current[pendingKey];
+      const recoveryItems = Array.isArray(current[recoveryKey]) ? current[recoveryKey] as RecoveredEditorAsset[] : [];
+      const nextRecovery = existing && typeof existing === "object"
+        ? [...recoveryItems.slice(-9), { ...(existing as Partial<PendingEditorAsset>), recoveryId: createRecoveryId() }]
+        : recoveryItems;
+      return { [pendingKey]: { ...asset, target }, [recoveryKey]: nextRecovery };
+    });
   } catch {
     throw new Error("Не удалось подготовить передачу файла. Проверьте свободное место в браузере.");
   }
