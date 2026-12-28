@@ -79,6 +79,17 @@ export default async function handler(req: any, res: any) {
       try {
         baseUrl = new URL(configuredBase);
         if (!["http:", "https:"].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) throw new Error("invalid");
+        // Deployed environments must opt in to a specific HTTPS Ollama host.
+        // Local development may still use the default localhost endpoint.
+        if (process.env.VERCEL === "1") {
+          const allowedHosts = (process.env.OLLAMA_ALLOWED_HOSTS || "")
+            .split(",").map((host:string) => host.trim().toLowerCase()).filter(Boolean);
+          const hostname = baseUrl.hostname.toLowerCase();
+          const isIpLiteral = /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
+          if (baseUrl.protocol !== "https:" || isIpLiteral || !allowedHosts.includes(hostname)) {
+            return res.status(503).json({error:"Ollama не настроена для безопасного доступа. Укажите HTTPS-адрес и добавьте точный домен в OLLAMA_ALLOWED_HOSTS."});
+          }
+        }
       } catch {
         return res.status(503).json({error:"Неверно настроен OLLAMA_BASE_URL. Укажите адрес доступного сервера Ollama."});
       }
