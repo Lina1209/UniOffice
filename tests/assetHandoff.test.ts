@@ -1,11 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consumeAssetForEditor, queueAssetForEditor } from "../src/assetHandoff";
+import { consumeAssetForEditor, getRecoveredAssetsForEditor, queueAssetForEditor, removeRecoveredAssetForEditor, restorePendingAssetForEditor } from "../src/assetHandoff";
 import { loadLocalProject, saveLocalProject } from "../src/projectStorage";
 import { createInterchangePackage, packageAsNativeFile } from "../src/interchange";
 
 const pendingKey = (target: string) => "unioffice:pending-editor-asset:v2:" + target;
 const LEGACY_PENDING_KEY = "unioffice:pending-editor-asset:v1";
+const RECOVERY_KEY = (target: string) => "unioffice:pending-editor-asset:recovery:v1:" + target;
 
 class TestFile extends Blob {
   readonly name: string;
@@ -122,6 +123,86 @@ describe("assetHandoff", () => {
     });
   });
 
+  it("preserves an unconsumed file when another file is queued for the same editor", async () => {
+    await queueAssetForEditor("pdf", { target: "pdf", name: "first.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Zmlyc3Q=" });
+    await queueAssetForEditor("pdf", { target: "pdf", name: "second.pdf", mime: "application/pdf", data: "data:application/pdf;base64,c2Vjb25k" });
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "second.pdf" });
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toMatchObject([{ name: "first.pdf" }]);
+    const received = await consumeAssetForEditor("pdf");
+    expect(received?.name).toBe("second.pdf");
+  });
+  it("preserves every concurrently queued file as pending or recovery", async () => {
+    const assets = ["one.pdf", "two.pdf", "three.pdf"].map(name => ({
+      target: "pdf" as const,
+      name,
+      mime: "application/pdf",
+      data: "data:application/pdf;base64," + btoa(name)
+    }));
+
+    await Promise.all(assets.map(asset => queueAssetForEditor("pdf", asset)));
+
+    const pending = await loadLocalProject<{ name: string }>(pendingKey("pdf"));
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    const preservedNames = [pending?.name, ...recovered.map(item => item.name)].filter(Boolean).sort();
+    expect(preservedNames).toEqual(["one.pdf", "three.pdf", "two.pdf"]);
+    expect(new Set(preservedNames).size).toBe(assets.length);
+  });
+
+  it("does not overwrite a newer queued file when restoring a failed handoff", async () => {
+    const newer = {
+      target: "pdf" as const, name: "newer.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,bmV3ZXI="
+    };
+    const failed = {
+      target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,ZmFpbGVk"
+    };
+    await queueAssetForEditor("pdf", newer);
+    await restorePendingAssetForEditor("pdf", failed);
+
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "newer.pdf" });
+    await expect(loadLocalProject<unknown[]>(RECOVERY_KEY("pdf"))).resolves.toMatchObject([
+      { name: "failed.pdf" }
+    ]);
+  });
+
+  it("allows users to inspect and remove a preserved recovery item", async () => {
+    const failed = { target: "pdf" as const, name: "failed.pdf", mime: "application/pdf", data: "data:application/pdf;base64,ZmFpbGVk" };
+    await queueAssetForEditor("pdf", { target: "pdf", name: "newer.pdf", mime: "application/pdf", data: "data:application/pdf;base64,bmV3ZXI=" });
+    await restorePendingAssetForEditor("pdf", failed);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toMatchObject([{ name: "failed.pdf" }]);
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
+  it("keeps recovery entries from the previous format visible and removable", async () => {
+    await saveLocalProject(RECOVERY_KEY("pdf"), [{ target: "pdf", name: "legacy-failed.pdf", mime: "application/pdf", data: "data:application/pdf;base64,b2xk" }]);
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0].name).toBe("legacy-failed.pdf");
+    expect(recovered[0].recoveryId).toBeTruthy();
+    await removeRecoveredAssetForEditor("pdf", recovered[0].recoveryId);
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
+  it("removes the intended recovery records when removals happen concurrently", async () => {
+    await queueAssetForEditor("pdf", { target: "pdf", name: "current.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Y3VycmVudA==" });
+    await restorePendingAssetForEditor("pdf", { target: "pdf", name: "first.pdf", mime: "application/pdf", data: "data:application/pdf;base64,Zmlyc3Q=" });
+    await restorePendingAssetForEditor("pdf", { target: "pdf", name: "second.pdf", mime: "application/pdf", data: "data:application/pdf;base64,c2Vjb25k" });
+    const recovered = await getRecoveredAssetsForEditor("pdf");
+    expect(recovered).toHaveLength(2);
+    await Promise.all(recovered.map(item => removeRecoveredAssetForEditor("pdf", item.recoveryId)));
+    await expect(getRecoveredAssetsForEditor("pdf")).resolves.toEqual([]);
+  });
+  it("restores a failed handoff to the pending slot when it is still empty", async () => {
+    const failed = {
+      target: "pdf" as const, name: "failed.pdf", mime: "application/pdf",
+      data: "data:application/pdf;base64,ZmFpbGVk"
+    };
+    await restorePendingAssetForEditor("pdf", failed);
+    await expect(loadLocalProject(pendingKey("pdf"))).resolves.toMatchObject({ name: "failed.pdf" });
+    await expect(loadLocalProject(RECOVERY_KEY("pdf"))).resolves.toEqual([]);
+  });
+
   it("moves native projects through the handoff queue for every editor", async () => {
     const fixtures = [
       { target: "writer" as const, module: "writer" as const, title: "Документ", project: { format: "uniwriter-project-v1", content: "<p>Текст</p>" } },
@@ -188,5 +269,25 @@ describe("assetHandoff", () => {
     expect(await file?.text()).toBe(contents);
   });
 
+
+  it("rejects corrupted handoff metadata before constructing a File", async () => {
+    await saveLocalProject(pendingKey("writer"), {
+      target: "writer", name: "x".repeat(256), mime: "text/plain", data: "data:text/plain,ok"
+    });
+    await expect(consumeAssetForEditor("writer")).resolves.toBeNull();
+    await expect(loadLocalProject(pendingKey("writer"))).resolves.toMatchObject({
+      name: "x".repeat(256)
+    });
+  });
+
+  it("rejects invalid stored MIME metadata and preserves the original handoff", async () => {
+    await saveLocalProject(pendingKey("writer"), {
+      target: "writer", name: "document.txt", mime: 42, data: "data:text/plain,ok"
+    });
+    await expect(consumeAssetForEditor("writer")).resolves.toBeNull();
+    await expect(loadLocalProject(pendingKey("writer"))).resolves.toMatchObject({
+      name: "document.txt", mime: 42
+    });
+  });
 
 });
