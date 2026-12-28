@@ -25,6 +25,7 @@ const modules: { id: ModuleId; name: string; subtitle: string; icon: typeof File
  {id:"library",name:"Библиотека",subtitle:"Общие материалы",icon:FolderOpen}
 ];
 const starter="<h1>Новый документ</h1><p>Начните создавать. Изменения сохраняются в этом браузере.</p>";
+function escapeHtml(value:string):string{return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 
 function inlineRuns(node:Node,TextRunCtor:new (options:any)=>TextRun):TextRun[]{
  const runs:TextRun[]=[];
@@ -60,7 +61,7 @@ export default function App(){
  function command(cmd:string,value?:string){editor.current?.focus();document.execCommand(cmd,false,value);setContent(editor.current?.innerHTML||"");setSaved(false)}
  async function exportFile(kind:"html"|"txt"){
   try {
-   const body=kind==="html"?`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><body>${content}</body></html>`:editor.current?.innerText||"";
+   const body=kind==="html"?`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${escapeHtml(title)}</title><body>${sanitizeWriterHtml(content)}</body></html>`:editor.current?.innerText||"";
    const result=await saveFileAs(new Blob([body],{type:kind==="html"?"text/html;charset=utf-8":"text/plain;charset=utf-8"}),`${title||"document"}.${kind}`);
    setNotice(result==="cancelled"?"Экспорт отменён.":kind.toUpperCase()+" экспортирован.");
   } catch { setNotice("Не удалось экспортировать файл."); }
@@ -70,7 +71,7 @@ export default function App(){
   try {
   const {Document,Packer,Paragraph:ParagraphCtor,TextRun:TextRunCtor,HeadingLevel,AlignmentType,Footer,PageNumber,Table:TableCtor,TableRow,TableCell,WidthType,BorderStyle}=await import("docx");
   const root=document.createElement("div");
-  root.innerHTML=editor.current?.innerHTML||content;
+  root.innerHTML=sanitizeWriterHtml(editor.current?.innerHTML||content);
   const blocks:Array<Paragraph|Table>=[];
   const addBlock=(el:Element)=>{
    const tag=el.tagName.toLowerCase();
@@ -129,10 +130,10 @@ export default function App(){
  }
  function insertPageElement(kind:"header"|"footer"){const label=kind==="header"?"Верхний колонтитул":"Нижний колонтитул";command("insertHTML","<p class=\"writer-"+kind+"\" style=\"border-bottom:1px solid #d7dce6;padding:6px 0;color:#667085;font-size:11px;text-align:center\">"+label+" — замените этот текст</p>")}
  function insertImage(file:File){const reader=new FileReader();reader.onerror=()=>setNotice("Не удалось прочитать изображение.");reader.onabort=()=>setNotice("Чтение изображения отменено.");reader.onload=()=>{editor.current?.focus();document.execCommand("insertImage",false,String(reader.result));setContent(editor.current?.innerHTML||"")};reader.readAsDataURL(file)}
- async function saveWriterHtmlToLibrary(){try{const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><body>${editor.current?.innerHTML||content}</body></html>`;await saveBlobToSharedLibrary(new Blob([html],{type:"text/html;charset=utf-8"}),`${title||"document"}.html`);setNotice("HTML-документ добавлен в общую библиотеку.");}catch(error){setNotice(error instanceof Error?error.message:"Не удалось добавить документ в библиотеку.");}}
- async function saveWriterInterchange(){try{const savedName=await saveInterchangePackageToLibrary("writer",title,{format:"uniwriter-project-v1",content:editor.current?.innerHTML||content,title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setNotice("Редактируемый пакет сохранён: "+savedName);}catch(error){setNotice(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");}}
- async function saveCurrentProject(){try{await saveLocalProject("uniwriter:current",{format:"uniwriter-project-v1",content:editor.current?.innerHTML||content,title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setWriterSaveStatus("Сохранено");setNotice("Документ сохранён.");}catch{setNotice("Не удалось сохранить документ.");}}
- async function saveNativeProject(){try{const project={format:"uniwriter-project-v1",content:editor.current?.innerHTML||content,title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()};const result=await saveFileAs(new Blob([JSON.stringify(project,null,2)],{type:"application/json"}),`${title||"document"}.uniwriter.json`);setNotice(result==="cancelled"?"Сохранение проекта отменено.":"Редактируемый проект UniWriter сохранён.");}catch{setNotice("Не удалось сохранить проект UniWriter.");}}
+ async function saveWriterHtmlToLibrary(){try{const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${escapeHtml(title)}</title><body>${sanitizeWriterHtml(editor.current?.innerHTML||content)}</body></html>`;await saveBlobToSharedLibrary(new Blob([html],{type:"text/html;charset=utf-8"}),`${title||"document"}.html`);setNotice("HTML-документ добавлен в общую библиотеку.");}catch(error){setNotice(error instanceof Error?error.message:"Не удалось добавить документ в библиотеку.");}}
+ async function saveWriterInterchange(){try{const savedName=await saveInterchangePackageToLibrary("writer",title,{format:"uniwriter-project-v1",content:sanitizeWriterHtml(editor.current?.innerHTML||content),title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setNotice("Редактируемый пакет сохранён: "+savedName);}catch(error){setNotice(error instanceof Error?error.message:"Не удалось сохранить пакет UniOffice.");}}
+ async function saveCurrentProject(){try{await saveLocalProject("uniwriter:current",{format:"uniwriter-project-v1",content:sanitizeWriterHtml(editor.current?.innerHTML||content),title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()});setWriterSaveStatus("Сохранено");setNotice("Документ сохранён.");}catch{setNotice("Не удалось сохранить документ.");}}
+ async function saveNativeProject(){try{const project={format:"uniwriter-project-v1",content:sanitizeWriterHtml(editor.current?.innerHTML||content),title,pageMargin,pageSize,pageOrientation,updatedAt:new Date().toISOString()};const result=await saveFileAs(new Blob([JSON.stringify(project,null,2)],{type:"application/json"}),`${title||"document"}.uniwriter.json`);setNotice(result==="cancelled"?"Сохранение проекта отменено.":"Редактируемый проект UniWriter сохранён.");}catch{setNotice("Не удалось сохранить проект UniWriter.");}}
  async function openNativeProject(file:File){if(file.size>30*1024*1024){setNotice("Файл проекта превышает 30 МБ.");return}try{const p=JSON.parse(await file.text());if(p?.format!=="uniwriter-project-v1"||typeof p.content!=="string"||p.content.length>20_000_000)throw new Error("Неверный формат проекта UniWriter.");setContent(sanitizeWriterHtml(p.content));setTitle(typeof p.title==="string"?p.title:"Без названия");if(Number.isFinite(p.pageMargin))setPageMargin(Math.max(10,Math.min(40,p.pageMargin)));if(["A4","A5","Letter"].includes(p.pageSize))setPageSize(p.pageSize);if(p.pageOrientation==="landscape"||p.pageOrientation==="portrait")setPageOrientation(p.pageOrientation);setNotice("Проект UniWriter открыт.")}catch(e){setNotice(e instanceof Error?e.message:"Не удалось открыть проект.")}}
  function newDocument(){if(confirm("Создать новый документ?")){setContent(starter);setTitle("Без названия");setNotice("")}}
  const current=modules.find(m=>m.id===active)!;
