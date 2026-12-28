@@ -8,7 +8,8 @@ const KEY = "unioffice:shared-assets:v1";
 class TestFileReader {
   result: string | ArrayBuffer | null = null;
   onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
-  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;\n  onabort: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onabort: ((event: ProgressEvent<FileReader>) => void) | null = null;
 
   readAsDataURL(blob: Blob) {
     void blob.arrayBuffer().then(buffer => {
