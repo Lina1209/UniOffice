@@ -81,24 +81,47 @@ function parseContent(value: string) {
 }
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Используйте POST." });
-  // On Vercel use the platform-provided client IP header, not the user-controlled forwarded chain.
-  const clientIp = process.env.VERCEL === "1"
-    ? req.headers?.["x-real-ip"]
-    : (req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress);
-  const ip = String(clientIp || "unknown").split(",")[0].trim().slice(0,128);
-  const limit = await enforceRateLimit(ip);
-  if (limit === "unavailable") return res.status(503).json({error:"AI временно недоступен: серверный общий лимитер не настроен или не отвечает. Администратору нужно подключить Upstash Redis."});
-  if (limit === "limited") return res.status(429).json({error:"Достигнут лимит AI-запросов: не более 12 в минуту и 120 в сутки с одного IP. Попробуйте позже."});
   try {
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-    if (JSON.stringify(body).length > 65536) return res.status(413).json({error:"Запрос слишком большой."});
-    if (!body || typeof body !== "object" || Array.isArray(body)) return res.status(400).json({error:"Некорректный формат запроса."});
+    // Check the raw body before parsing so oversized JSON is rejected before allocation.
+    let body: any;
+    if (typeof req.body === "string") {
+      if (new TextEncoder().encode(req.body).byteLength > 65536) {
+        return res.status(413).json({error:"Запрос слишком большой."});
+      }
+      try {
+        body = JSON.parse(req.body);
+      } catch {
+        return res.status(400).json({error:"Некорректный JSON в запросе."});
+      }
+    } else {
+      body = req.body ?? {};
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({error:"Некорректный формат запроса."});
+    }
+    let serializedBody: string;
+    try {
+      serializedBody = JSON.stringify(body);
+    } catch {
+      return res.status(400).json({error:"Некорректный формат запроса."});
+    }
+    if (new TextEncoder().encode(serializedBody).byteLength > 65536) {
+      return res.status(413).json({error:"Запрос слишком большой."});
+    }
     const provider = body.provider as Provider;
     const module = String(body.module || "");
     const message = String(body.message || "").slice(0,12000);
     const context = String(body.context || "").slice(0,24000);
     const history = Array.isArray(body.history) ? body.history.slice(-8).map((m:any)=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,4000)})) : [];
     if (!["deepseek","claude","google","ollama"].includes(provider) || !ALLOWED[module] || !message.trim()) return res.status(400).json({error:"Проверьте модуль, провайдера и сообщение."});
+    // Invalid requests do not consume the caller's AI quota.
+    const clientIp = process.env.VERCEL === "1"
+      ? req.headers?.["x-real-ip"]
+      : (req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress);
+    const ip = String(clientIp || "unknown").split(",")[0].trim().slice(0,128);
+    const limit = await enforceRateLimit(ip);
+    if (limit === "unavailable") return res.status(503).json({error:"AI временно недоступен: серверный общий лимитер не настроен или не отвечает. Администратору нужно подключить Upstash Redis."});
+    if (limit === "limited") return res.status(429).json({error:"Достигнут лимит AI-запросов: не более 12 в минуту и 120 в сутки с одного IP. Попробуйте позже."});
     const system = systemPrompt(module,context);
     let raw = "";
     if (provider === "deepseek") {
