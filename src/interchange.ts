@@ -49,8 +49,16 @@ export function createInterchangePackage(sourceModule: InterchangeModule, title:
   return { format: "unioffice-interchange-v1", version: 1, sourceModule, title: title.slice(0, 180) || "Проект UniOffice", createdAt: new Date().toISOString(), project };
 }
 
+export const MAX_INTERCHANGE_PACKAGE_BYTES = 100 * 1024 * 1024;
+
+export function isInterchangeFileSizeAllowed(size: number): boolean {
+  return Number.isSafeInteger(size) && size > 0 && size <= MAX_INTERCHANGE_PACKAGE_BYTES;
+}
+
 export async function readInterchangePackage(file: File): Promise<InterchangePackage> {
-  if (file.size > 100 * 1024 * 1024) throw new Error("Пакет UniOffice превышает лимит 100 МБ.");
+  if (!file || !isInterchangeFileSizeAllowed(file.size)) {
+    throw new Error("Размер пакета UniOffice некорректен или превышает лимит 100 МБ.");
+  }
   let source: string;
   try {
     source = await file.text();
@@ -67,6 +75,7 @@ export async function readInterchangePackage(file: File): Promise<InterchangePac
 
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       (value as any).format !== "unioffice-interchange-v1" || (value as any).version !== 1 ||
+      typeof (value as any).createdAt !== "string" || !Number.isFinite(Date.parse((value as any).createdAt)) ||
       !["writer", "pdf", "photo", "vector", "layout"].includes((value as any).sourceModule) ||
       typeof (value as any).title !== "string" || (value as any).title.length > 180 ||
       !isValidInterchangeProject((value as any).sourceModule as InterchangeModule, (value as any).project)) {
